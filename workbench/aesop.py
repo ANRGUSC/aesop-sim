@@ -1,0 +1,424 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Local AESOP experiment worker and CLI."""
+
+import argparse, csv, hashlib, json, os, re, shutil, subprocess, sys, time, uuid
+import signal
+from collections import Counter
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Lock, Thread
+import yaml
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+RADIO = HERE.parent / "radio-poc"
+sys.path.insert(0, str(RADIO))
+from placement import DEFAULTS, placement_header
+from run import run as radio_run
+
+CATALOG = "hello flooding coap-confirmable aodv bcp-collection beacon-etx consensus ctp-collection distributed-snapshot echo ftsp-sync g-counter leader-election orw-forwarding paged-dissemination push-sum sixp-schedule spray-and-wait stabilizing-ring tag-aggregation trickle two-phase-commit".split()
+PILOTS = {"hello": 2, "flooding": 3, "coap-confirmable": 2}
+HOST = Path(os.getenv("AESOP_HOST", "espnow-sim")).resolve()
+BOOT = Path(os.getenv("AESOP_BOOT", "boot")).resolve()
+QEMU = Path(os.getenv("AESOP_QEMU", "qemu")).resolve()
+IMAGES = Path(os.getenv("AESOP_IMAGES", "images")).resolve()
+RUNS = Path(os.getenv("AESOP_RUNS", "runs")).resolve()
+LOCK = Lock()
+ENGINE_TIMEOUT = int(os.getenv("AESOP_TIMEOUT_S", "600"))
+if ENGINE_TIMEOUT <= 0:
+    raise ValueError("AESOP_TIMEOUT_S must be a positive integer")
+
+
+def launch(args, out):
+    # The C3 coordinator starts the radio and guests in its own process group.
+    with (out / "stdout.log").open("w") as stdout, (out / "stderr.log").open("w") as stderr:
+        with subprocess.Popen(args, stdout=stdout, stderr=stderr, start_new_session=True) as process:
+            try:
+                status = process.wait(timeout=ENGINE_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                raise
+            if status:
+                raise subprocess.CalledProcessError(status, args)
+
+
+def sample(engine, protocol):
+    config = dict(schema=1, engine=engine, protocol=protocol)
+    if engine == "host":
+        return config
+    n = PILOTS[protocol] if engine == "c3" else 6
+    config.update(
+        seconds=9 if protocol == "hello" else 5,
+        seed=41,
+        rf=DEFAULTS.copy(),
+        positions={
+            chr(65 + i): [5 + 10 * (i % 3), 8 + 10 * (i // 3)] for i in range(n)
+        },
+    )
+    if engine == "radio":
+        config.update(period_ms=50, size=120, senders=["A"])
+    if protocol == "coap-confirmable":
+        config["fault"] = "good"
+    return config
+
+
+def validate(c):
+    if not isinstance(c, dict) or c.get("schema") != 1:
+        raise ValueError("Expected schema 1")
+    e, p = c["engine"], c["protocol"]
+    if not (
+        (e == "radio" and p == "broadcast")
+        or (e == "host" and p in CATALOG)
+        or (e == "c3" and p in PILOTS)
+    ):
+        raise ValueError("Unsupported engine or protocol")
+    if c.keys() != sample(e, p).keys():
+        raise ValueError("Check fields against the engine template")
+    if e == "host":
+        return
+    pos = c["positions"]
+    if (
+        not isinstance(pos, dict)
+        or not 2 <= len(pos) <= 26
+        or list(pos) != list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"[: len(pos)])
+        or len(pos) != PILOTS.get(p, len(pos))
+    ):
+        raise ValueError("Use consecutive node IDs from A and a supported count")
+    for xy in pos.values():
+        if (
+            not isinstance(xy, list)
+            or len(xy) != 2
+            or any(type(v) not in (int, float) or not 0 <= v <= 10000 for v in xy)
+        ):
+            raise ValueError("Use x,y in 0–10000 m")
+    for k, lo, hi in [
+        ("seconds", 1, 120),
+        ("seed", 1, 4294944442),
+        ("period_ms", 5, 60000),
+        ("size", 4, 250),
+    ]:
+        if k in c and (type(c[k]) != int or not lo <= c[k] <= hi):
+            raise ValueError(f"{k} must be an integer in {lo}–{hi}")
+    if e == "radio":
+        senders = c["senders"]
+        if (
+            not isinstance(senders, list)
+            or not senders
+            or len(set(senders)) != len(senders)
+            or set(senders) - pos.keys()
+        ):
+            raise ValueError("Select unique existing transmitters")
+        if len(senders) * len(pos) * c["seconds"] * 1000 / c["period_ms"] > 150000:
+            raise ValueError("Reduce duration or increase period for this node count")
+    if c.get("fault", "good") not in ("good", "first", "application"):
+        raise ValueError("Unknown ACK fault")
+    if any(
+        type(v) not in (float, int) or not -1000 <= v <= 10000 for v in c["rf"].values()
+    ):
+        raise ValueError("RF values must be finite numbers in [-1000,10000]")
+    c["rf"] = {**DEFAULTS, **c["rf"]}
+    if c["rf"]["update_ms"] < 1:
+        raise ValueError("Use an update interval of at least 1 ms")
+    scene = dict(
+        network=dict(
+            nodes=[dict(id=k, position=dict(x=x, y=y)) for k, (x, y) in pos.items()]
+        ),
+        config=dict(seed=c["seed"], rf=c["rf"]),
+    )
+    placement_header(scene, list(pos), 0)
+    return scene
+
+
+def execute(c, out):
+    scene = validate(c)
+    out.mkdir(parents=True, exist_ok=False)
+    (out / "scenario.yaml").write_text(yaml.safe_dump(c, sort_keys=False))
+    start = time.monotonic()
+    e, p = c["engine"], c["protocol"]
+    rows = []
+
+    def emit(ms, node, kind, detail):
+        rows.append(dict(ms=ms, node=node, event=kind, detail=detail))
+
+    if e == "host":
+        launch([HOST, p], out)
+        for line in (out / "stdout.log").read_text().splitlines():
+            m = re.match(r"\s*(\d+) ms (\S+) (.*)", line)
+            if m:
+                ms, node, msg = m.groups()
+                emit(
+                    int(ms),
+                    node,
+                    (
+                        "unicast"
+                        if msg.startswith("->")
+                        else "broadcast" if msg.startswith("broadcast [") else "report"
+                    ),
+                    msg,
+                )
+            else:
+                debug = re.match(
+                    r"(\w+) \{ at_ms: (\d+), (?:from|node): NodeId\((\d+)\)", line
+                )
+                if not debug:
+                    raise ValueError("Unrecognized host trace: " + line)
+                kind, ms, node = debug.groups()
+                emit(int(ms), chr(int(node)), kind.lower(), line)
+    elif e == "radio":
+        stop = c["seconds"] * 1000000
+        period = c["period_ms"] * 1000
+        streams = [
+            {
+                "from": node,
+                "to": "broadcast",
+                "bytes": c["size"],
+                "period_us": period,
+                "count": 1 + (stop - 10001) // period,
+                "start_us": 10000,
+            }
+            for node in c["senders"]
+        ]
+        raw = radio_run(
+            dict(
+                nodes=list(c["positions"]),
+                scenario=scene,
+                streams=streams,
+                stop_us=stop,
+            ),
+            timeout=ENGINE_TIMEOUT,
+        )
+        (out / "radio.csv").write_text(raw)
+        for r in csv.DictReader(raw.splitlines()):
+            emit(
+                int(r["time_us"]) / 1000,
+                chr(65 + int(r["node"])),
+                r["event"],
+                "Request " + r["request_id"],
+            )
+    else:
+        placement = out / "placement.yaml"
+        placement.write_text(yaml.safe_dump(dict(scenario=scene)))
+        raw = out / "raw"
+        args = [
+            sys.executable,
+            RADIO / "c3/reference/run.py",
+            "--boot",
+            BOOT,
+            "--lib",
+            QEMU / "libqemu-riscv32.so",
+            "--rom",
+            QEMU / "fw",
+            "--flash",
+            IMAGES / (p + ".bin"),
+            "--firmware-manifest",
+            IMAGES / (p + ".json"),
+            "--out",
+            raw,
+            "--radio",
+            RADIO / "radio",
+            "--placement",
+            placement,
+            "--seconds",
+            str(c["seconds"]),
+        ]
+        if c.get("fault") == "application":
+            args.append("--drop-first-coap-ack")
+        if c.get("fault") == "first":
+            args.extend(["--fault", "first"])
+        launch(args, out)
+        stamp = 0
+        for line in (raw / "events.jsonl").read_text().splitlines():
+            r = json.loads(line)
+            stamp = r.get("radio_us", r.get("us", r.get("ns", stamp * 1000) / 1000))
+            emit(stamp / 1000, chr(65 + r["node"]), r["kind"], line)
+        for i, node in enumerate(c["positions"]):
+            for line in (raw / f"node{i}.log").read_text(errors="replace").splitlines():
+                if "[t=" in line:
+                    emit(None, node, "UART", line)
+    if not rows and e != "c3":
+        raise ValueError("No recognizable events, inspect raw output")
+    counts = Counter(r["event"] for r in rows)
+    if e == "c3":
+        for name, pattern in {
+            "Adoptions": "accepted version",
+            "Greetings": "got 'hi'",
+            "Effects": "effect=",
+            "Completed": "exchange 7 complete",
+        }.items():
+            n = sum(r["event"] == "UART" and pattern in r["detail"] for r in rows)
+            if n:
+                counts[name] = n
+    with (out / "events.csv").open("w") as file:
+        writer = csv.DictWriter(file, fieldnames=["ms", "node", "event", "detail"])
+        writer.writeheader()
+        writer.writerows(rows)
+    with (out / "events.jsonl").open("w") as file:
+        for row in rows:
+            file.write(json.dumps(row) + "\n")
+    binary = HOST if e == "host" else RADIO / "radio"
+    summary = dict(
+        counts=counts,
+        wall_s=round(time.monotonic() - start, 3),
+        binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+    )
+    (out / "metrics.json").write_text(json.dumps(summary, indent=2))
+    archive = Path(str(out) + ".bundle.zip")
+    with archive.open("xb") as dest:
+
+        with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            for file in out.rglob("*"):
+                if file.is_file():
+                    bundle.write(file, file.relative_to(out))
+    return summary
+
+
+def job(c, path):
+    try:
+        execute(c, path)
+        result = {"status": "done"}
+    except Exception as exc:
+        result = {"status": "failed", "error": str(exc)}
+    finally:
+        LOCK.release()
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(result))
+    tmp.replace(path.with_suffix(".json"))
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, body, mime="application/json", code=200):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path in ("/", "/app.js", "/style.css"):
+            name = self.path[1:] or "index.html"
+            return self.send(
+                (HERE / name).read_bytes(),
+                {
+                    "index.html": "text/html; charset=utf-8",
+                    "app.js": "text/javascript",
+                    "style.css": "text/css",
+                }[name],
+            )
+        if self.path == "/catalog":
+            return self.send(dict(host=CATALOG, c3=list(PILOTS), radio=["broadcast"]))
+        if self.path == "/history":
+            return self.send(
+                [
+                    f.stem
+                    for f in sorted(
+                        RUNS.glob("*.json"),
+                        key=lambda x: x.stat().st_mtime,
+                        reverse=True,
+                    )
+                    if re.fullmatch("[a-f0-9]{32}", f.stem)
+                ]
+            )
+        m = re.fullmatch(
+            r"/([a-f0-9]{32})/(status|events.csv|events.jsonl|metrics.json|bundle.zip|scenario.yaml)",
+            self.path,
+        )
+        if not m:
+            return self.send_error(404)
+        key, file = m.groups()
+        path = RUNS / key
+        if file == "status":
+            status = path.with_suffix(".json")
+            return self.send(
+                status.read_bytes() if status.exists() else {"status": "running"}
+            )
+        target = (
+            path.with_suffix(".bundle.zip") if file == "bundle.zip" else path / file
+        )
+        if not target.is_file():
+            return self.send_error(404)
+        self.send(target.read_bytes(), "application/octet-stream")
+
+    def do_POST(self):
+        if (
+            self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}"
+            or self.headers.get("Content-Type") != "application/json"
+            or self.headers.get("Origin") != "http://" + self.headers["Host"]
+        ):
+            return self.send_error(403)
+        try:
+            length = int(self.headers["Content-Length"])
+            if not 0 < length <= 65536:
+                raise ValueError("Invalid input size")
+            data = json.loads(self.rfile.read(length))
+            if self.path == "/sample":
+                return self.send(sample(data["engine"], data["protocol"]))
+            c = yaml.safe_load(data) if isinstance(data, str) else data
+            validate(c)
+            if self.path == "/load":
+                return self.send(c)
+            if self.path == "/yaml":
+                return self.send(yaml.safe_dump(c, sort_keys=False))
+            if self.path != "/run":
+                return self.send_error(404)
+            if not LOCK.acquire(False):
+                raise ValueError("Worker busy")
+            key = uuid.uuid4().hex
+            Thread(target=job, args=(c, RUNS / key)).start()
+            self.send(key)
+        except Exception as exc:
+            self.send({"error": str(exc)}, code=400)
+
+
+def import_bundle(source):
+    """Index trusted local run data for the UI without extracting archive paths."""
+    path = RUNS / uuid.uuid4().hex
+    names = ["scenario.yaml", "metrics.json", "events.jsonl", "events.csv"]
+    with zipfile.ZipFile(source) as z:
+        if sum(z.getinfo(name).file_size for name in names) > 200_000_000:
+            raise ValueError("Bundle exceeds local replay size limit")
+        validate(yaml.safe_load(z.read("scenario.yaml")))
+        json.loads(z.read("metrics.json"))
+        path.mkdir(parents=True)
+        for name in names:
+            (path / name).write_bytes(z.read(name))
+    shutil.copyfile(source, path.with_suffix(".bundle.zip"))
+    path.with_suffix(".json").write_text(json.dumps({"status": "done"}))
+    return path.name
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "action", choices=["gui", "run", "validate", "catalog", "sample", "import"]
+    )
+    parser.add_argument("input", nargs="?")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--port", type=int, default=8787)
+    args = parser.parse_args()
+    if args.action == "gui":
+        RUNS.mkdir(parents=True, exist_ok=True)
+        print(f"http://127.0.0.1:{args.port}", flush=True)
+        ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+    elif args.action == "import":
+        print(import_bundle(args.input))
+    elif args.action == "catalog":
+        print(json.dumps(dict(host=CATALOG, c3=list(PILOTS), radio=["broadcast"])))
+    elif args.action == "sample":
+        print(yaml.safe_dump(sample(*args.input.split("/")), sort_keys=False))
+    else:
+        config = yaml.safe_load(Path(args.input).read_text())
+        validate(config)
+        if args.action == "run":
+            path = args.out or RUNS / uuid.uuid4().hex
+            summary = execute(config, path)
+            if not args.out:
+                path.with_suffix(".json").write_text(json.dumps({"status": "done"}))
+            print(json.dumps(dict(output=str(path), **summary)))
+        else:
+            print("OK")

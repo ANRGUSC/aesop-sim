@@ -14,7 +14,7 @@ from placement import placement_header
 ROOT = Path(__file__).resolve().parent
 
 
-def run(config):
+def run(config, *, timeout=None):
     nodes = config["nodes"]
     args = [ROOT / "radio"]
     if "scenario" in config:
@@ -37,7 +37,7 @@ def run(config):
                              len(schedule) + 1, stream["bytes"]))
     lines = sorted(schedule)
     inputs = header + "".join(" ".join(map(str, line)) + "\n" for line in lines)
-    result = subprocess.run(args, input=inputs, text=True, capture_output=True)
+    result = subprocess.run(args, input=inputs, text=True, capture_output=True, timeout=timeout)
     if result.returncode:
         raise RuntimeError(result.stderr or f"radio exited {result.returncode}")
     return result.stdout
