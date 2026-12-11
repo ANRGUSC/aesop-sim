@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const $ = (id) => document.getElementById(id);
+const maxSeed = 4294944442;
+let resultScenario;
 let nodeFilter = "",
   catalog,
   config,
@@ -73,7 +75,7 @@ function field(parent, title, target, key, type = "number", after = () => {}) {
       delay_ms: [1, 60000],
       size: [4, 250],
       count: [2, 26],
-      seed: [1, 4294944442],
+      seed: [1, maxSeed],
       reliable_m: [0, 30000],
       cutoff_m: [0, 30000],
     };
@@ -103,6 +105,7 @@ function note(parent, text) {
   el("p", text, $(parent)).className = "hint";
 }
 function draft() {
+  resetRunControls();
   pauseReplay();
   $("editor").hidden = false;
   $("results").hidden = $("design").hidden = true;
@@ -480,9 +483,10 @@ $("map").ondrop = (e) => {
   if (e.dataTransfer.getData("text/plain") === "C3") add(point(e));
 };
 $("save").onclick = async () => {
+  const scenario = resultScenario ?? config;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([await api("yaml", config)]));
-  a.download = config.protocol + ".yaml";
+  a.href = URL.createObjectURL(new Blob([await api("yaml", scenario)]));
+  a.download = scenario.protocol + ".yaml";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
@@ -493,7 +497,66 @@ $("file").onchange = async () => {
   render();
 };
 $("design").onclick = draft;
+function resetRunControls() {
+  resultScenario = undefined;
+  for (const id of ["runSeed", "previousRun", "rerun", "seedHint"])
+    $(id).hidden = true;
+}
+
+function hasRandomLinks(c) {
+  // Match the per-mille quantization in aesop.py's placed link model.
+  const points = Object.values(c.positions);
+  return points.some(([x, y], i) =>
+    points.slice(i + 1).some(([u, v]) => {
+      const ratio =
+        (Math.hypot(x - u, y - v) - c.reliable_m) / (c.cutoff_m - c.reliable_m);
+      return ratio > 0.0005 && ratio < 0.9995;
+    }),
+  );
+}
+
+function showRunControls(c, id, previous) {
+  resultScenario = c;
+  const seeded = c.seed !== undefined;
+  const ready =
+    c.engine === "c3"
+      ? catalog.firmware.includes(c.protocol)
+      : catalog[c.engine + "_ready"];
+  $("runSeed").hidden = false;
+  $("runSeed").textContent = seeded ? "Seed " + c.seed : "Fixed demo";
+  $("previousRun").hidden = !previous;
+  $("previousRun").onclick = () => show(previous);
+  $("rerun").hidden = !ready;
+  $("rerun").textContent = seeded
+    ? "Re-run experiment · new seed"
+    : "Re-run experiment";
+  $("rerun").onclick = () => {
+    // Use the saved scenario even if a different draft is open underneath.
+    const next = { ...c };
+    if (seeded) {
+      const candidate = 1 + Math.floor(Math.random() * (maxSeed - 1));
+      next.seed = candidate < c.seed ? candidate : candidate + 1;
+    }
+    runExperiment(next, id);
+  };
+  let hint = "";
+  if (!ready) hint = "Install this engine locally to re-run this result.";
+  else if (!seeded)
+    hint =
+      "The fixed demo repeats the same setup. Choose Rust · editable links for seeded packet loss.";
+  else if (c.engine === "placed" && !hasRandomLinks(c))
+    hint =
+      "All links have 0% or 100% delivery. For different outcomes, edit a copy and place a communicating pair between " +
+      c.reliable_m +
+      " and " +
+      c.cutoff_m +
+      " m apart.";
+  $("seedHint").textContent = hint;
+  $("seedHint").hidden = !hint;
+}
+
 function resultMode(title) {
+  resetRunControls();
   playback = null;
   pauseReplay();
   $("replay").hidden = true;
@@ -565,7 +628,7 @@ $("next").onclick = () => {
   page++;
   events();
 };
-async function show(id) {
+async function show(id, previous) {
   const status = await api(id + "/status");
   if (status.status !== "done") throw Error(status.error || "Still running");
   const [metrics, scenario, raw] = await Promise.all([
@@ -579,6 +642,7 @@ async function show(id) {
       " · " +
       engineNames[c.engine],
   );
+  showRunControls(c, id, previous);
   for (const file of [
     "bundle.zip",
     "scenario.yaml",
@@ -661,9 +725,12 @@ async function show(id) {
   }
   events();
 }
-$("run").onclick = async () => {
-  const running = config;
+$("run").onclick = () => runExperiment(config);
+async function runExperiment(running, previous) {
   let previewing = false;
+  pauseReplay();
+  $("rerun").disabled = $("previousRun").disabled = $("design").disabled = true;
+  $("exports").inert = true;
   $("run").disabled = true;
   $("editor").inert = true;
   $("load").disabled = $("history").disabled = true;
@@ -673,7 +740,7 @@ $("run").onclick = async () => {
     while (true) {
       const status = await api(id + "/status");
       if (status.status !== "running") break;
-      if (running.engine === "c3") {
+      if (running.engine === "c3" && !previous) {
         const preview = await api(id + "/preview");
         if (preview.length && !previewing) {
           previewing = true;
@@ -704,11 +771,16 @@ $("run").onclick = async () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     $("notice").textContent = "";
-    await show(id);
+    await show(id, previous);
   } catch (error) {
     if (previewing) draft();
     $("notice").textContent = error.message;
   } finally {
+    $("rerun").disabled =
+      $("previousRun").disabled =
+      $("design").disabled =
+        false;
+    $("exports").inert = false;
     $("editor").inert = false;
     $("results").classList.remove("live");
     $("load").disabled = $("history").disabled = false;
@@ -717,7 +789,7 @@ $("run").onclick = async () => {
     $("run").disabled =
       !!unavailable || !!$("editor").querySelector("input:invalid");
   }
-};
+}
 $("history").onclick = async () => {
   resultMode("Run history");
   $("results").classList.add("history");
@@ -736,7 +808,8 @@ $("history").onclick = async () => {
             Object.keys(c.positions).length +
             " nodes · " +
             c.seconds +
-            " s"
+            " s · seed " +
+            c.seed
           : "")
       : "Unavailable";
     button("exports", name + " · " + id.slice(0, 8), () => show(id));

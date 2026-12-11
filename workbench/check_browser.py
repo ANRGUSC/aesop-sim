@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Optional browser smoke test against a running local workbench with placed demos."""
 import os
+import json
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -23,6 +24,7 @@ def check(page):
     page.keyboard.press("Tab")
     page.click("#run")
     expect(page.locator("#messageData")).to_contain_text("Transfer 1")
+    expect(page.locator("#seedHint")).to_be_visible()
     page.fill("#rangeStart", "190")
     page.fill("#rangeEnd", "220")
     page.click("#applyRange")
@@ -55,8 +57,20 @@ def check(page):
     page.click("#run")
     expect(page.locator("#log")).to_contain_text("COMMIT")
     expect(page.locator("#speed")).to_have_value("0.001")
+    expect(page.locator("#runSeed")).to_have_text("Seed 41")
+    with page.expect_request("**/run") as request:
+        page.click("#rerun")
+    scenario = json.loads(request.value.post_data)
+    assert 1 <= scenario["seed"] <= 4294944442 and scenario["seed"] != 41
+    assert scenario["inputs"]["R"] == 1
+    expect(page.locator("#runSeed")).to_have_text(f"Seed {scenario['seed']}")
+    expect(page.locator("#log")).to_contain_text("COMMIT")
+    page.click("#previousRun")
+    expect(page.locator("#runSeed")).to_have_text("Seed 41")
     page.click("#history")
     expect(page.locator("#exports button").first).to_contain_text("Two-phase commit")
+    expect(page.locator("#exports button").first).to_contain_text(f"seed {scenario['seed']}")
+    expect(page.locator("#rerun")).to_be_hidden()
     expect(page.locator("#log")).to_be_hidden()
     assert not errors, errors
 

@@ -68,7 +68,21 @@ With the editable runner built, start a separate server for test data with
 `AESOP_RUNS=$(mktemp -d) python3 aesop.py gui --port 8788`. Install Python
 Playwright and its Chromium browser in the testing environment. From a second
 terminal run `AESOP_URL=http://127.0.0.1:8788 python3 check_browser.py`.
-Set `AESOP_BROWSER=msedge` to use installed Edge. This creates two saved runs.
+Set `AESOP_BROWSER=msedge` to use installed Edge. This creates three saved runs.
+
+## Compare random realizations
+
+**Re-run experiment · new seed** uses the displayed result’s saved scenario
+and changes only its link or radio seed. Each run gets its own history entry.
+**Previous result** opens the source run. **Save YAML** on the results page
+includes the displayed seed. **Play** replays the existing trace.
+
+For a quick example, choose Hello with editable links and put A at (0, 0)
+and B at (15, 0). At the default 12 m reliable distance and 18 m cutoff,
+each greeting has a 50% delivery probability. Compare the received greetings
+across several runs. Different seeds can produce the same outcome. If every
+link has 0% or 100% delivery, changing the seed alone cannot affect reception
+in this model. The fixed Rust demo has no configurable seed.
 
 ## Placement and replay
 

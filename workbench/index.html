@@ -15,6 +15,11 @@
   <main>
     <div class="bar">
       <h1 id="heading">New experiment</h1>
+      <span id="runSeed" hidden></span>
+      <button id="previousRun" hidden>Previous result</button>
+      <button class="primary" id="rerun" hidden>
+        Re-run experiment · new seed
+      </button>
       <button id="design" hidden>Back to design</button
       ><button class="primary" id="run">▶ &nbsp; Run experiment</button>
     </div>
@@ -66,6 +71,7 @@
       <aside id="inspector"></aside>
     </div>
     <section id="results" hidden>
+      <div class="hint" id="seedHint" hidden></div>
       <div id="replay" hidden>
         <div class="bar">
           <h2>Message replay</h2>
