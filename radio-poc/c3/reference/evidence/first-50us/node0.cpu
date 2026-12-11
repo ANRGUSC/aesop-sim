@@ -1,0 +1,21 @@
+ pc       4200834e
+x10/a0   3fc98db8 x11/a1   00000000
+C3_TRACE descriptor=1 ns=5083069288
+ pc       4200834e
+x10/a0   3fc98db8 x11/a1   00000000
+C3_TRACE descriptor=2 ns=6083069288
+ pc       4200834e
+x10/a0   3fc98db8 x11/a1   00000000
+C3_TRACE descriptor=4 ns=7083073776
+ pc       4200834e
+x10/a0   3fc990bc x11/a1   00000000
+C3_TRACE descriptor=5 ns=7086369232
+ pc       4200834e
+x10/a0   3fc990bc x11/a1   00000000
+C3_TRACE descriptor=6 ns=8083519216
+ pc       4200834e
+x10/a0   3fc990bc x11/a1   00000000
+C3_TRACE descriptor=7 ns=9083519216
+ pc       4200834e
+x10/a0   3fc990bc x11/a1   00000000
+C3_TRACE descriptor=8 ns=10083519216

@@ -1,0 +1,10 @@
+test_broadcast_without_listener (test_radio.RadioTests.test_broadcast_without_listener) ... ok
+test_deterministic (test_radio.RadioTests.test_deterministic) ... ok
+test_hidden_terminal (test_radio.RadioTests.test_hidden_terminal) ... ok
+test_lost_ack (test_radio.RadioTests.test_lost_ack) ... ok
+test_unicast (test_radio.RadioTests.test_unicast) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.184s
+
+OK

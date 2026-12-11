@@ -1,0 +1,56 @@
+{
+  "case": "sync",
+  "events": {
+    "descriptor": 6,
+    "admit": 6,
+    "request": 6,
+    "attempt": 6,
+    "broadcast_done": 6,
+    "irq": 6
+  },
+  "callbacks": [
+    [
+      0,
+      1,
+      5083219288,
+      0
+    ],
+    [
+      0,
+      2,
+      6083219288,
+      0
+    ],
+    [
+      0,
+      3,
+      7083219288,
+      0
+    ],
+    [
+      1,
+      1,
+      5083219288,
+      0
+    ],
+    [
+      1,
+      2,
+      6083219288,
+      0
+    ],
+    [
+      1,
+      3,
+      7083219288,
+      0
+    ]
+  ],
+  "application_receives": [
+    [],
+    []
+  ],
+  "open_descriptors": 0,
+  "max_timer_slip_ns": 0,
+  "replay_sha256": "6d5e0afc77f611ab4b7bf9083e85a96ba1cc67e37f0b308d015e7773c66dd468"
+}

@@ -1,0 +1,88 @@
+guest initialized
+ESP-ROM:esp32c3-api1-20210207
+Build:Feb  7 2021
+rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fcd5820,len:0x1738
+load:0x403cc710,len:0xb64
+load:0x403ce710,len:0x2e48
+entry 0x403cc71a
+[0;32mI (0) boot: ESP-IDF v5.2-dev-3318-g8fc8f3f479 2nd stage bootloader[0m
+[0;32mI (0) boot: compile time Dec  5 2023 10:24:02[0m
+[0;32mI (0) boot: chip revision: v0.3[0m
+[0;32mI (0) boot.esp32c3: SPI Speed      : 80MHz[0m
+[0;32mI (0) boot.esp32c3: SPI Mode       : SLOW READ[0m
+[0;32mI (0) boot.esp32c3: SPI Flash Size : 2MB[0m
+[0;32mI (0) boot: Enabling RNG early entropy source...[0m
+[0;32mI (1) boot: Partition Table:[0m
+[0;32mI (1) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (1) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (1) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (1) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (1) boot: End of partition table[0m
+[0;32mI (1) esp_image: segment 0: paddr=00010020 vaddr=3c090020 size=1fc70h (130160) map[0m
+[0;32mI (13) esp_image: segment 1: paddr=0002fc98 vaddr=3fc90200 size=00380h (   896) load[0m
+[0;32mI (14) esp_image: segment 2: paddr=00030020 vaddr=42000020 size=88cf0h (560368) map[0m
+[0;32mI (63) esp_image: segment 3: paddr=000b8d18 vaddr=3fc90580 size=0263ch (  9788) load[0m
+[0;32mI (65) esp_image: segment 4: paddr=000bb35c vaddr=40380000 size=10190h ( 65936) load[0m
+[0;32mI (77) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (77) boot: Disabling RNG early entropy source...[0m
+[0;32mI (77) cpu_start: Unicore app[0m
+[0;32mI (86) cpu_start: Pro cpu start user code[0m
+[0;32mI (86) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (86) cpu_start: Application information:[0m
+[0;32mI (86) cpu_start: Project name:     espnow_example[0m
+[0;32mI (86) cpu_start: App version:      1[0m
+[0;32mI (86) cpu_start: Compile time:     Dec  5 2023 10:23:55[0m
+[0;32mI (86) cpu_start: ELF file SHA256:  b1a57ca78...[0m
+[0;32mI (86) cpu_start: ESP-IDF:          v5.2-dev-3318-g8fc8f3f479[0m
+[0;32mI (86) cpu_start: Min chip rev:     v0.3[0m
+[0;32mI (87) cpu_start: Max chip rev:     v0.99 [0m
+[0;32mI (87) cpu_start: Chip rev:         v0.3[0m
+[0;32mI (87) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (87) heap_init: At 3FC96B90 len 00045B80 (278 KiB): DRAM[0m
+[0;32mI (87) heap_init: At 3FCDC710 len 00002950 (10 KiB): STACK/DRAM[0m
+[0;32mI (87) heap_init: At 50000010 len 00001FD8 (7 KiB): RTCRAM[0m
+[0;32mI (87) spi_flash: detected chip: gd[0m
+[0;32mI (87) spi_flash: flash io: dio[0m
+[0;33mW (87) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;33mW (87) eFuse: calibration efuse version does not match, set default version to 0[0m
+[0;32mI (90) sleep: Configure to isolate all GPIO pins in sleep state[0m
+[0;32mI (90) sleep: Enable automatic switching of GPIO sleep configuration[0m
+[0;32mI (91) main_task: Started on CPU0[0m
+[0;32mI (91) main_task: Calling app_main()[0m
+[0;32mI (91) pp: pp rom version: 9387209[0m
+[0;32mI (91) net80211: net80211 rom version: 9387209[0m
+I (101) wifi:wifi driver task: 3fc9f56c, prio:23, stack:6656, core=0
+I (101) wifi:wifi firmware version: dc6ffb6
+I (101) wifi:wifi certification version: v7.0
+I (101) wifi:config NVS flash: enabled
+I (101) wifi:config nano formating: disabled
+I (101) wifi:Init data frame dynamic rx buffer num: 32
+I (101) wifi:Init static rx mgmt buffer num: 5
+I (101) wifi:Init management short buffer num: 32
+I (101) wifi:Init dynamic tx buffer num: 32
+I (101) wifi:Init static tx FG buffer num: 2
+I (101) wifi:Init static rx buffer size: 1600
+I (101) wifi:Init static rx buffer num: 10
+I (101) wifi:Init dynamic rx buffer num: 32
+[0;32mI (101) wifi_init: rx ba win: 6[0m
+[0;32mI (101) wifi_init: tcpip mbox: 32[0m
+[0;32mI (101) wifi_init: udp mbox: 6[0m
+[0;32mI (101) wifi_init: tcp mbox: 6[0m
+[0;32mI (101) wifi_init: tcp tx win: 5744[0m
+[0;32mI (101) wifi_init: tcp rx win: 5744[0m
+[0;32mI (101) wifi_init: tcp mss: 1440[0m
+[0;32mI (101) wifi_init: WiFi IRAM OP enabled[0m
+[0;32mI (101) wifi_init: WiFi RX IRAM OP enabled[0m
+[0;32mI (101) phy_init: phy_version 1130,b4e4b80,Sep  5 2023,11:09:30[0m
+[0;31mE (101) phy_init: load_cal_data_from_nvs_handle: calibration data MAC check failed: expected 02:00:00:00:00:02, found [redacted][0m
+[0;33mW (101) phy_init: failed to load RF calibration data (0xffffffff), falling back to full calibration[0m
+I (121) wifi:mode : sta (02:00:00:00:00:02)
+I (121) wifi:enable tsf
+I (121) ESPNOW: espnow [version: 1.0] init
+[0;32mI (121) main_task: Returned from app_main()[0m
+[0;32mI (5121) espnow_example: Start sending broadcast data[0m
+[0;32mI (6121) espnow_example: send data to ff:ff:ff:ff:ff:ff[0m
+[0;32mI (7121) espnow_example: send data to ff:ff:ff:ff:ff:ff[0m

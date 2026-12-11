@@ -1,0 +1,43 @@
+{
+  "ns3_events": {
+    "request": 88,
+    "attempt": 88,
+    "broadcast_done": 7,
+    "rx": 88,
+    "acked": 81
+  },
+  "guests": [
+    {
+      "node": 0,
+      "espnow_init": true,
+      "unicast_application_receives": 81,
+      "callback_statuses_in_order": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "netdev_action_requests": 4
+    },
+    {
+      "node": 1,
+      "espnow_init": true,
+      "unicast_application_receives": 0,
+      "callback_statuses_in_order": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "netdev_action_requests": 84
+    }
+  ]
+}

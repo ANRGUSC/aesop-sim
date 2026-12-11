@@ -1,0 +1,25 @@
+# **A**NRG **ES**P-N**O**W **P**rotocol Simulator
+
+AESOP simulates ESP-NOW action frames with an ns-3 Wi-Fi radio model. This initial research prototype supports packet-level scenarios and a reference experiment that runs two ESP32-C3 firmware guests in PICSimLab's QEMU fork.
+
+## Run the simulator
+
+| Experiment | What it covers |
+| --- | --- |
+| [Packet-level radio](radio-poc/README.md) | Start here for the Linux build, unit tests, and YAML scenarios for hidden terminals, broadcasts, and lost ACKs. Runs without guest firmware. |
+| [ESP32-C3 reference experiment](radio-poc/c3/reference/README.md) | Runs two guests on a shared simulated clock and checks descriptor retries, ACK loss, duplicate delivery, and firmware send callbacks. |
+| [Wall-clock ESP32-C3 experiment](radio-poc/c3/README.md) | Earlier two-guest bridge retained for comparison. Includes instructions for obtaining the pinned emulator and sample firmware. |
+
+The reference experiment includes [recorded traces](radio-poc/c3/reference/evidence) for healthy links, first-ACK loss, continuous ACK loss, and simultaneous startup. To check a recorded first-loss run with Python 3, run this from the repository root:
+
+```sh
+python3 radio-poc/c3/reference/check.py radio-poc/c3/reference/evidence/first-idle first
+```
+
+The live experiments target x86-64 Linux. The reference run uses a pinned emulator and ESP-IDF sample image, a fixed-rate single-channel radio model, and two guests. The results describe these fixtures. Physical timing, radio performance, and energy use require hardware validation.
+
+## License
+
+Copyright (c) 2026 Bhaskar Krishnamachari, ANRG USC.
+
+[BSD-3-Clause](LICENSE) covers the independently authored tools, documentation, and fixtures. [GPL-2.0-only](LICENSES/GPL-2.0-only.txt) covers the ns-3 backend and the QEMU/PICSimLab integration files identified in [the provenance notes](radio-poc/LICENSE-NOTES.md). The emulator, firmware, and ns-3 SDK are obtained separately under their upstream terms.

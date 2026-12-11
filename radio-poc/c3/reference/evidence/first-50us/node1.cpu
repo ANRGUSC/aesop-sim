@@ -1,0 +1,9 @@
+ pc       4200834e
+x10/a0   3fc98db8 x11/a1   00000000
+C3_TRACE descriptor=1 ns=5083069288
+ pc       4200834e
+x10/a0   3fc98db8 x11/a1   00000000
+C3_TRACE descriptor=2 ns=6083069288
+ pc       4200834e
+x10/a0   3fc98db8 x11/a1   00000000
+C3_TRACE descriptor=3 ns=7083069288

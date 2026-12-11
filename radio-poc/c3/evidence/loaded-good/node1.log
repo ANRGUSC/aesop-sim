@@ -1,0 +1,22 @@
+I (1743) cpu_start: Project name:     espnow_example
+I (1748) cpu_start: ESP-IDF:          v5.2-dev-3318-g8fc8f3f479
+I (2612) wifi:mode : sta (02:00:00:00:00:02)
+I (2662) ESPNOW: espnow [version: 1.0] init
+I (7672) espnow_example: Start sending broadcast data
+I (8702) espnow_example: send data to ff:ff:ff:ff:ff:ff
+I (8702) espnow_example: Receive 0th broadcast data from: 02:00:00:00:00:01, len: 10
+I (9732) espnow_example: send data to ff:ff:ff:ff:ff:ff
+I (9732) espnow_example: Receive 1th broadcast data from: 02:00:00:00:00:01, len: 10
+I (10732) espnow_example: send data to ff:ff:ff:ff:ff:ff
+I (10732) espnow_example: Receive 2th broadcast data from: 02:00:00:00:00:01, len: 10
+I (10742) espnow_example: Start sending unicast data
+I (10742) espnow_example: send data to 02:00:00:00:00:01
+I (10752) espnow_example: Receive 3th broadcast data from: 02:00:00:00:00:01, len: 10
+I (11762) espnow_example: send data to 02:00:00:00:00:01
+I (11762) espnow_example: Receive 4th broadcast data from: 02:00:00:00:00:01, len: 10
+I (12772) espnow_example: send data to 02:00:00:00:00:01
+I (13782) espnow_example: send data to 02:00:00:00:00:01
+I (14832) espnow_example: send data to 02:00:00:00:00:01
+I (15832) espnow_example: send data to 02:00:00:00:00:01
+I (16832) espnow_example: send data to 02:00:00:00:00:01
+I (17852) espnow_example: send data to 02:00:00:00:00:01

@@ -1,0 +1,11 @@
+# Ordered path-loss matrix in dB, from row to column. A and C can hear each other.
+nodes: [A, B, C]
+loss_db:
+  - [0, 65, 65]
+  - [65, 0, 65]
+  - [65, 65, 0]
+seed: 41
+stop_us: 1500000
+streams:
+  - {from: A, to: broadcast, start_us: 10000, period_us: 6000, count: 200, bytes: 160}
+  - {from: C, to: broadcast, start_us: 10600, period_us: 6000, count: 200, bytes: 160}

@@ -1,0 +1,33 @@
+# C3 descriptor and virtual-time reference experiment
+
+Two unmodified copies of the pinned ESP-IDF C image run FreeRTOS on the PICSimLab C3 RISC-V library. The coordinator advances the two virtual CPUs and a real ns-3.44 Wi-Fi MAC/PHY. Start here for ESP-NOW action frames. The older socket-based experiment in the parent directory remains a comparison.
+
+## What the experiment establishes
+
+In the 11-second, two-node, staggered-start fixture, the healthy sender issued four unicast descriptors for four logical messages. Losing the first reverse ACK made it issue five descriptors for the same four messages. The first two had the same DMA address, buffer, sequence control and bytes. A negative device completion triggered the resubmission. The firmware's send callback eventually reported success. With continuous ACK suppression it issued 99 unicast transmissions across three logical messages. The receiver application accepted all three once and the sender issued three failure callbacks. The remaining six descriptors in each run were discovery broadcasts. This 33-attempt behavior describes the tested flash image and settings.
+
+The simultaneous-start control used the same firmware with zero boot stagger. Six broadcast descriptors completed locally over eight simulated seconds, in three simultaneous pairs. Neither guest received a discovery broadcast. A separate three-node ns-3 test checks that an isolated listener misses a broadcast received by another listener.
+
+## Reproduce
+
+Linux x86-64. Follow the parent C3 README to obtain and verify QEMU, flash, ROM and libfdt. Build the ns-3 radio using the top-level build.sh. From radio-poc:
+```sh
+gcc -O2 -DC3_REFERENCE -rdynamic c3/boot.c c3/reference/adapter.c -ldl -o c3-reference
+# Set LIB, ROM, FLASH to the pinned shared object, firmware directory, and guest flash.
+for fault in good first all; do
+  python3 c3/reference/run.py --boot ./c3-reference --lib "$LIB" --rom "$ROM" \
+    --flash "$FLASH" --radio ./radio --out "run-$fault" --seconds 11 --tick-us 200 --fault "$fault"
+  python3 c3/reference/check.py "run-$fault" "$fault"
+done
+python3 -m unittest -v test_radio
+```
+Use --stagger-us 0 --seconds 8 for the synchronized-start control (check case sync). Use --tick-us 50 for the finer first-loss check. For the load experiment pin both the runner and a busy process to one available CPU with taskset. Stop the busy process afterwards. Compare replay_sha256 in both check outputs. It covers event order, payloads, simulated timestamps, IRQs, callback statuses and UART application sequence numbers. Timer slip is checked separately. Keep a new output directory for each run. Each live run generates raw UARTs, callback CPU logs, config and a JSONL trace.
+
+## Interface and model
+
+* For this library build, a Wi-Fi MMIO write to the DMA outlink register (0xd08) admits an action frame. The adapter intercepts the write, reads descriptor and buffer using QEMU's physical-memory interface, and assigns a per-node generation. It handles one pending action frame on each node and stops on overlap or a stale completion. Other writes use the original device handler. A terminal result sets the fork's PHY status and raises its TX interrupt, once. The stock early interrupt and 10 ms action-frame timer are bypassed.
+* A submitted guest descriptor receives one ns-3 transmission opportunity. The model executes contention, transmission, reception, ACK and its timeout. A byte-identical immediate resubmission following failure retains a logical request ID. A new retry draws a backoff from the exponentially increased contention window capped by the TXOP maximum. This is an adapter approximation. A receiver cache filters repeat deliveries from that logical request, after ns-3 RX and before guest DMA. ns-3 can still ACK a duplicate. Its internally generated management headers/sequence numbers are separate from the guest header which is restored for DMA. The post-reception error model targets ACKs using zero-body MPDUs in this non-QoS, no-RTS fixture. First loss is per ACK-receiving PHY.
+* Both QEMUs use fixed icount shift=3 (8 ns/instruction), virtual timers and a common barrier. Node 1 boots 20 ms after node 0 by default. The deterministic peripheral RNG override and RTC are fixture inputs. The coordinator collects both guest batches, advances the radio to the boundary, then admits new descriptors in guest-time/node order at that boundary. It delivers modeled outcomes on the first available boundary. Each transfer across the boundary can add up to one quantum plus timer slip. At a boundary, QEMU can observe incoming events before continuing instruction execution. This is a quantized model with a defined tie rule. Any TX outside the grant stops the run. The reference scheduler tolerates at most 10 microseconds or 10% of a quantum of timer callback lateness, whichever is smaller. The reported successful controls observed zero slip unless recorded in their summary.
+* The hash-pinned send callback is observed at PC 0x4200834e. Its a0 points to the destination address in the TX frame and a1 carries status. check.py joins by node, destination pointer (buffer+4), and most recent preceding completion in virtual time. The next descriptor can already be staged when a previous callback executes. Evidence includes reduced CPU logs preserving just those inputs. This join and the register addresses are image-specific.
+* The implementation is an opt-in adapter against a pinned dynamic library ABI. It includes an experimental Linux symbol interposer and a single-channel fixed-rate two-node fixture. RX uses the stock DMA entry and a fixed signal-strength input. Hardware encryption, FCS behavior, rate selection, channel changes, per-packet RSSI, resets, multi-queue descriptors and general buffer reuse patterns require more work. A production fork should implement the interface inside the Wi-Fi device, preserve model sequence/retry headers across descriptor generations, and use a bounded pending-event table. The capture runner retains descriptors for the finite experiment.
+* Prioritize a two-C3 hardware comparison before using these numbers as estimates of real latency. Run the same firmware and record its ID, radio rate/channel, retry configuration and payload length. Correlate application send/callback records with a third passive monitor's data and ACK frames using MAC addresses and sequence control. Vary attenuation separately from deliberate ACK suppression in simulation. Compare attempt counts, duplicate delivery, ACK-to-callback latency and inter-attempt spacing. Monitor misses can look like link loss, so record capture quality. The ANRG Rust image and physical calibration were not exercised in this handoff.

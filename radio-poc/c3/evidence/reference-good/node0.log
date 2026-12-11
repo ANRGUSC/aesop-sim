@@ -1,0 +1,76 @@
+I (973) cpu_start: Project name:     espnow_example
+I (976) cpu_start: ESP-IDF:          v5.2-dev-3318-g8fc8f3f479
+I (1544) wifi:mode : sta (02:00:00:00:00:01)
+I (1574) ESPNOW: espnow [version: 1.0] init
+I (6574) espnow_example: Start sending broadcast data
+I (6594) espnow_example: Receive 0th broadcast data from: 02:00:00:00:00:02, len: 10
+I (7614) espnow_example: send data to ff:ff:ff:ff:ff:ff
+I (7614) espnow_example: Receive 1th broadcast data from: 02:00:00:00:00:02, len: 10
+I (8614) espnow_example: send data to ff:ff:ff:ff:ff:ff
+I (8614) espnow_example: Receive 2th broadcast data from: 02:00:00:00:00:02, len: 10
+I (8614) espnow_example: Receive 0th unicast data from: 02:00:00:00:00:02, len: 10
+I (8624) espnow_example: Receive 0th unicast data from: 02:00:00:00:00:02, len: 10
+I (8624) espnow_example: Receive 0th unicast data from: 02:00:00:00:00:02, len: 10
+I (8624) espnow_example: Receive 0th unicast data from: 02:00:00:00:00:02, len: 10
+I (9584) espnow_example: Receive 1th unicast data from: 02:00:00:00:00:02, len: 10
+I (9594) espnow_example: Receive 1th unicast data from: 02:00:00:00:00:02, len: 10
+I (9594) espnow_example: Receive 1th unicast data from: 02:00:00:00:00:02, len: 10
+I (9604) espnow_example: Receive 1th unicast data from: 02:00:00:00:00:02, len: 10
+I (9604) espnow_example: Receive 1th unicast data from: 02:00:00:00:00:02, len: 10
+I (10594) espnow_example: Receive 2th unicast data from: 02:00:00:00:00:02, len: 10
+I (10604) espnow_example: Receive 2th unicast data from: 02:00:00:00:00:02, len: 10
+I (10604) espnow_example: Receive 2th unicast data from: 02:00:00:00:00:02, len: 10
+I (10614) espnow_example: Receive 2th unicast data from: 02:00:00:00:00:02, len: 10
+I (10614) espnow_example: Receive 2th unicast data from: 02:00:00:00:00:02, len: 10
+I (10624) espnow_example: Receive 2th unicast data from: 02:00:00:00:00:02, len: 10
+I (11594) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11604) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11604) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11614) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11614) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11624) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11624) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11634) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11634) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (11644) espnow_example: Receive 3th unicast data from: 02:00:00:00:00:02, len: 10
+I (12614) espnow_example: Receive 4th unicast data from: 02:00:00:00:00:02, len: 10
+I (12624) espnow_example: Receive 4th unicast data from: 02:00:00:00:00:02, len: 10
+I (12624) espnow_example: Receive 4th unicast data from: 02:00:00:00:00:02, len: 10
+I (12634) espnow_example: Receive 4th unicast data from: 02:00:00:00:00:02, len: 10
+I (13614) espnow_example: Receive 5th unicast data from: 02:00:00:00:00:02, len: 10
+I (13624) espnow_example: Receive 5th unicast data from: 02:00:00:00:00:02, len: 10
+I (13624) espnow_example: Receive 5th unicast data from: 02:00:00:00:00:02, len: 10
+I (13634) espnow_example: Receive 5th unicast data from: 02:00:00:00:00:02, len: 10
+I (13634) espnow_example: Receive 5th unicast data from: 02:00:00:00:00:02, len: 10
+I (13644) espnow_example: Receive 5th unicast data from: 02:00:00:00:00:02, len: 10
+I (14614) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14624) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14624) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14634) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14634) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14644) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14644) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14654) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14654) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14664) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14664) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (14674) espnow_example: Receive 6th unicast data from: 02:00:00:00:00:02, len: 10
+I (15614) espnow_example: Receive 7th unicast data from: 02:00:00:00:00:02, len: 10
+I (15624) espnow_example: Receive 7th unicast data from: 02:00:00:00:00:02, len: 10
+I (15624) espnow_example: Receive 7th unicast data from: 02:00:00:00:00:02, len: 10
+I (15634) espnow_example: Receive 7th unicast data from: 02:00:00:00:00:02, len: 10
+I (15634) espnow_example: Receive 7th unicast data from: 02:00:00:00:00:02, len: 10
+I (15644) espnow_example: Receive 7th unicast data from: 02:00:00:00:00:02, len: 10
+I (16614) espnow_example: Receive 8th unicast data from: 02:00:00:00:00:02, len: 10
+I (16624) espnow_example: Receive 8th unicast data from: 02:00:00:00:00:02, len: 10
+I (16624) espnow_example: Receive 8th unicast data from: 02:00:00:00:00:02, len: 10
+I (16634) espnow_example: Receive 8th unicast data from: 02:00:00:00:00:02, len: 10
+I (16634) espnow_example: Receive 8th unicast data from: 02:00:00:00:00:02, len: 10
+I (16644) espnow_example: Receive 8th unicast data from: 02:00:00:00:00:02, len: 10
+I (16644) espnow_example: Receive 8th unicast data from: 02:00:00:00:00:02, len: 10
+I (16654) espnow_example: Receive 8th unicast data from: 02:00:00:00:00:02, len: 10
+I (17614) espnow_example: Receive 9th unicast data from: 02:00:00:00:00:02, len: 10
+I (17624) espnow_example: Receive 9th unicast data from: 02:00:00:00:00:02, len: 10
+I (17624) espnow_example: Receive 9th unicast data from: 02:00:00:00:00:02, len: 10
+I (17634) espnow_example: Receive 9th unicast data from: 02:00:00:00:00:02, len: 10
+I (17634) espnow_example: Receive 9th unicast data from: 02:00:00:00:00:02, len: 10
