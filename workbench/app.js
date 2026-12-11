@@ -14,19 +14,15 @@ function el(tag, text, parent) {
   parent.append(item);
   return item;
 }
+const engineNames = {
+  placed: "Rust · editable links",
+  host: "Rust · fixed demo",
+  c3: "C3 firmware + ns-3",
+  radio: "ns-3 · broadcast",
+};
 function options(select, values, value) {
   select.replaceChildren();
-  for (const v of values)
-    select.add(
-      new Option(
-        {
-          c3: "C3 firmware + ns-3",
-          host: "Rust host demo",
-          radio: "ns-3 · broadcast",
-        }[v] || label(v),
-        v,
-      ),
-    );
+  for (const v of values) select.add(new Option(engineNames[v] || label(v), v));
   select.value = value;
 }
 async function api(path, data) {
@@ -46,12 +42,53 @@ async function api(path, data) {
 }
 window.onunhandledrejection = (e) =>
   ($("notice").textContent = e.reason.message);
+function validateFields() {
+  const invalid = $("editor").querySelector("input:invalid");
+  const [reliable, cutoff] = $("inspector").querySelectorAll("input");
+  if (
+    config?.engine === "placed" &&
+    cutoff &&
+    cutoff.valueAsNumber <= reliable.valueAsNumber
+  ) {
+    $("run").disabled = true;
+    $("notice").textContent = "Cutoff must exceed the reliable distance.";
+    return;
+  }
+  $("run").disabled = !!invalid || !!unavailable;
+  $("notice").textContent =
+    unavailable ||
+    (invalid ? "Check " + invalid.parentElement.textContent : "");
+}
+let unavailable = "";
 function field(parent, title, target, key, type = "number", after = () => {}) {
   const input = el("input", "", el("label", title, $(parent)));
   input.type = type;
   input.step = "any";
   input.value = target[key];
+  if (type === "number") {
+    input.required = true;
+    const limits = {
+      seconds: [1, 120],
+      period_ms: [5, 60000],
+      delay_ms: [1, 60000],
+      size: [4, 250],
+      count: [2, 26],
+      seed: [1, 4294944442],
+      reliable_m: [0, 30000],
+      cutoff_m: [0, 30000],
+    };
+    if (parent === "coords") {
+      input.min = -10000;
+      input.max = 10000;
+    }
+    if (limits[key]) {
+      [input.min, input.max] = limits[key];
+      if (!key.endsWith("_m")) input.step = "1";
+    }
+    input.oninput = validateFields;
+  }
   input.onchange = () => {
+    if (!input.checkValidity()) return;
     target[key] = type === "number" ? input.valueAsNumber : input.value;
     after();
   };
@@ -66,24 +103,51 @@ function note(parent, text) {
   el("p", text, $(parent)).className = "hint";
 }
 function draft() {
+  pauseReplay();
   $("editor").hidden = false;
   $("results").hidden = $("design").hidden = true;
   $("run").hidden = false;
-  $("heading").textContent = "New experiment";
-  $("notice").textContent = "";
+  $("heading").textContent = config
+    ? protocolNames[config.protocol] || label(config.protocol)
+    : "New experiment";
+  validateFields();
 }
+const drafts = new Map();
 async function preset(engine, protocol) {
-  config = await api("sample", { engine, protocol });
+  if (config) drafts.set(config.engine + "/" + config.protocol, config);
+  const next =
+    drafts.get(engine + "/" + protocol) ||
+    (await api("sample", { engine, protocol }));
+  config = next;
   render();
 }
-$("source").onchange = () =>
-  $("source").selectedIndex
-    ? preset("c3", "hello")
-    : preset("radio", "broadcast");
-$("protocol").onchange = () => {
-  const p = $("protocol").value;
-  preset(catalog.c3.includes(p) ? "c3" : "host", p);
-};
+$("find").oninput = listProtocols;
+function listProtocols() {
+  $("protocols").replaceChildren();
+  const query = $("find").value.trim().toLowerCase();
+  $("total").textContent = catalog.host.length + " Rust + radio";
+  for (const p of ["broadcast", ...catalog.host]) {
+    const title = protocolNames[p] || label(p);
+    if (!(title + " " + p).toLowerCase().includes(query)) continue;
+    const choice = button("protocols", title, () => {
+      if (p === config.protocol) return;
+      const engine =
+        p === "broadcast"
+          ? "radio"
+          : catalog.placed_ready
+            ? "placed"
+            : catalog.firmware?.includes(p)
+              ? "c3"
+              : catalog.host_ready
+                ? "host"
+                : "placed";
+      preset(engine, p);
+    });
+    choice.setAttribute("aria-pressed", p === config.protocol);
+  }
+  if (!$("protocols").children.length)
+    note("protocols", "No matching protocols");
+}
 $("engine").onchange = () => preset($("engine").value, config.protocol);
 const rfLabels = {
   tx_power_dBm: "Transmit power · dBm",
@@ -100,39 +164,61 @@ function render() {
   const { engine, protocol } = config;
   const radio = engine === "radio",
     host = engine === "host";
-  selected = "A";
-  $("source").selectedIndex = radio ? 0 : 1;
-  options($("protocol"), radio ? catalog.radio : catalog.host, protocol);
+  const placed = engine === "placed";
+  selected = Object.keys(config.positions || {})[0];
+  listProtocols();
+  $("guide").textContent = explanations[protocol];
+  $("mapTools").hidden = $("legend").hidden = host;
+  view = defaultView(config.positions);
   options(
     $("engine"),
     radio
       ? ["radio"]
       : catalog.c3.includes(protocol)
-        ? ["c3", "host"]
-        : ["host"],
+        ? ["placed", "c3", "host"]
+        : ["placed", "host"],
     engine,
   );
+  unavailable = "";
+  if (placed && !catalog.placed_ready)
+    unavailable =
+      "Run python3 build_host.py with your Rust checkout to enable editable links.";
+  if (host && !catalog.host_ready)
+    unavailable = "Build espnow-sim and set AESOP_HOST to run the fixed demo.";
+  if (radio && catalog.radio_ready === false)
+    unavailable = "Build radio-poc/radio to run ns-3.";
+  if (engine === "c3" && !catalog.firmware?.includes(protocol))
+    unavailable =
+      "C3 firmware unavailable. Choose Rust execution or install the image and loader.";
   for (const id of ["fields", "generator", "inspector", "coords", "map"])
     $(id).replaceChildren();
+  validateFields();
   $("layout").hidden = host;
+  $("mapHint").hidden = host;
   $("add").hidden = !radio;
   $("scene").textContent = host ? "Rust host demo" : "Node placement";
   $("map").className = host ? "empty" : "";
   if (host) {
-    el("h2", label(protocol), $("map"));
+    el("h2", protocolNames[protocol] || label(protocol), $("map"));
     note(
       "map",
-      "Run the repository’s built-in deterministic scenario. Topology, protocol settings and timing are fixed in this demo.",
+      "This historical preset uses a fixed topology. Choose Rust · editable links to move nodes.",
     );
     note(
       "inspector",
-      "The host trace records protocol actions and reports. Select Radio traffic for editable RF experiments.",
+      "Step through individual events or drag the time slider. Use editable links for a distance-based channel.",
     );
     return;
   }
   field("fields", "Duration · s", config, "seconds");
-  field("fields", "Radio seed", config, "seed");
-  if (radio) {
+  field("fields", placed ? "Link seed" : "Radio seed", config, "seed");
+  if (placed) {
+    field("fields", "Link delay · ms", config, "delay_ms");
+    note(
+      "fields",
+      "The demo fixes node roles and application timers. Move the nodes to change connectivity.",
+    );
+  } else if (radio) {
     field("fields", "Period · ms", config, "period_ms");
     field("fields", "Payload · bytes", config, "size");
     field(
@@ -169,17 +255,81 @@ function render() {
     }
   }
   const layout = { count: Object.keys(config.positions).length, seed: 41 };
-  field("generator", "Nodes · 2–26", layout, "count").disabled = !radio;
+  field(
+    "generator",
+    radio ? "Nodes · 2–26" : "Required nodes",
+    layout,
+    "count",
+  ).disabled = !radio;
   field("generator", "Placement seed", layout, "seed");
   button("generator", "Grid", () => arrange(layout, false));
   button("generator", "Random", () => arrange(layout, true));
+  if (placed) {
+    el("h2", "Distance-based links", $("inspector"));
+    note(
+      "inspector",
+      "Delivery decreases linearly from 100% at the reliable distance to zero at the cutoff. Each packet is sampled independently. This model omits contention and interference.",
+    );
+    field(
+      "inspector",
+      "Reliable through · m",
+      config,
+      "reliable_m",
+      "number",
+      refreshLinks,
+    );
+    field(
+      "inspector",
+      "Cutoff · m",
+      config,
+      "cutoff_m",
+      "number",
+      refreshLinks,
+    );
+    if (config.inputs) {
+      const [title, min, max] = {
+        "two-phase-commit": ["Vote to commit · 0 or 1", 0, 1],
+        consensus: ["Initial vote · 0 or 1", 0, 1],
+        "leader-election": ["Priority · 1–100", 1, 100],
+        "push-sum": ["Initial value", 0, 1000000],
+      }[protocol];
+      el("h2", title, $("inspector"));
+      for (const node of Object.keys(config.inputs)) {
+        const f = field("inspector", "Node " + node, config.inputs, node);
+        f.min = min;
+        f.max = max;
+        f.step = 1;
+      }
+    }
+    el("div", "", $("inspector")).id = "neighbors";
+    draw();
+    return;
+  }
   el("h2", "Indoor office", $("inspector"));
   note(
     "inspector",
     "Channel 1 · 1 Mbps DSSS. Office fit covers 4–30 m. Temporal settings are provisional.",
   );
+  button("inspector", "Weak-link example", () => {
+    config.rf = {
+      ...radioDefaults,
+      tx_power_dBm: 0,
+      reference_loss_db: 65,
+      shadow_fading_sigma: 0,
+    };
+    render();
+  });
+  button("inspector", "Reset RF", () => {
+    config.rf = { ...radioDefaults };
+    render();
+  });
+  if (config.rf.reference_loss_db === 65)
+    note(
+      "inspector",
+      "The example adds artificial attenuation so you can see the transition over a few metres.",
+    );
   for (const [key, title] of Object.entries(rfLabels))
-    field("inspector", title, config.rf, key);
+    field("inspector", title, config.rf, key, "number", refreshLinks);
   draw();
 }
 function arrange({ count, seed }, random) {
@@ -189,7 +339,8 @@ function arrange({ count, seed }, random) {
     count > 26 ||
     !Number.isInteger(seed)
   )
-    throw Error("Use 2–26 nodes and an integer placement seed");
+    return void ($("notice").textContent =
+      "Use 2–26 nodes and an integer placement seed");
   function sample() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -209,31 +360,36 @@ function arrange({ count, seed }, random) {
       )
         break;
     }
-    positions[String.fromCharCode(65 + i)] = [+x.toFixed(2), +y.toFixed(2)];
+    const node =
+      config.engine === "radio"
+        ? String.fromCharCode(65 + i)
+        : Object.keys(config.positions)[i];
+    positions[node] = [+x.toFixed(2), +y.toFixed(2)];
   }
   config.positions = positions;
-  selected = "A";
+  view = defaultView(positions);
+  selected = Object.keys(positions)[0];
   draw();
 }
 function point(event) {
   const r = $("map").getBoundingClientRect();
+  const metres = (v) =>
+    Math.round(Math.max(-10000, Math.min(10000, v)) * 10) / 10;
   return [
-    Math.round(
-      Math.max(0, Math.min(1, (event.clientX - r.left) / r.width)) * 500,
-    ) / 10,
-    Math.round(
-      Math.max(0, Math.min(1, (event.clientY - r.top) / r.height)) * 300,
-    ) / 10,
+    metres(view.x + ((event.clientX - r.left) / r.width) * view.width),
+    metres(view.y + ((event.clientY - r.top) / r.height) * view.width * 0.6),
   ];
 }
 function locate(b, [x, y]) {
-  b.style.left = (100 * x) / 50 + "%";
-  b.style.top = (100 * y) / 30 + "%";
+  b.style.left = (100 * (x - view.x)) / view.width + "%";
+  b.style.top = (100 * (y - view.y)) / (view.width * 0.6) + "%";
 }
-function draw() {
+function draw(keepFields = false) {
   const map = $("map");
   map.replaceChildren();
-  $("coords").replaceChildren();
+  el("canvas", "", map).id = "overlay";
+  refreshLinks();
+  if (!keepFields) $("coords").replaceChildren();
   const nodes = Object.keys(config.positions);
   $("generator").querySelector("input").value = nodes.length;
   for (const id of nodes) {
@@ -242,7 +398,9 @@ function draw() {
       draw();
     });
     b.className = "board" + (id === selected ? " selected" : "");
+    b.classList.toggle("compact", view.width > 100);
     b.ariaLabel = "Node " + id;
+    b.hidden = outside(config.positions[id]);
     el("span", id, b);
     locate(b, config.positions[id]);
     b.onpointerdown = (e) => {
@@ -250,6 +408,7 @@ function draw() {
       b.onpointermove = (ev) => {
         config.positions[id] = point(ev);
         locate(b, config.positions[id]);
+        refreshLinks();
       };
       b.onlostpointercapture = () => {
         b.onpointermove = null;
@@ -258,10 +417,14 @@ function draw() {
       };
     };
   }
+  if (keepFields) return;
   const sel = el("select", "", el("label", "Node", $("coords")));
   options(sel, nodes, selected);
   sel.onchange = () => {
     selected = sel.value;
+    const [x, y] = config.positions[selected];
+    if (outside([x, y]) || view.width > 100)
+      view = { x: x - 25, y: y - 15, width: 50 };
     draw();
   };
   for (let i = 0; i < 2; i++)
@@ -271,14 +434,17 @@ function draw() {
       config.positions[selected],
       i,
       "number",
-      draw,
+      () => {
+        if (outside(config.positions[selected]))
+          view = defaultView(config.positions);
+        draw(true);
+      },
     );
-  if (
-    nodes.some(
-      (k) => config.positions[k][0] > 50 || config.positions[k][1] > 30,
-    )
-  )
-    note("coords", "Outside canvas. Edit coordinates in the node selector.");
+  if (nodes.some((k) => outside(config.positions[k])))
+    button("coords", "Show all nodes", () => {
+      view = defaultView(config.positions);
+      draw();
+    });
 }
 function add(xy) {
   if (config.engine !== "radio") return;
@@ -288,7 +454,25 @@ function add(xy) {
   config.positions[selected] = xy;
   draw();
 }
-$("add").onclick = () => add([25, 15]);
+$("add").onclick = () => {
+  for (let i = 0; i < 35; i++) {
+    const j = (17 + i * 11) % 35;
+    const x = +(view.x + (view.width * ((j % 7) + 0.5)) / 7).toFixed(2);
+    const y = +(
+      view.y +
+      (view.width * 0.6 * (Math.floor(j / 7) + 0.5)) / 5
+    ).toFixed(2);
+    if (
+      Math.max(Math.abs(x), Math.abs(y)) <= 10000 &&
+      Object.values(config.positions).every(
+        ([a, b]) => Math.hypot(x - a, y - b) > view.width * 0.065,
+      )
+    )
+      return add([x, y]);
+  }
+  $("notice").textContent =
+    "Drag the add button to a free position within ±10,000 m.";
+};
 $("add").ondragstart = (e) => e.dataTransfer.setData("text/plain", "C3");
 $("map").ondragover = (e) => e.preventDefault();
 $("map").ondrop = (e) => {
@@ -310,7 +494,12 @@ $("file").onchange = async () => {
 };
 $("design").onclick = draft;
 function resultMode(title) {
+  playback = null;
+  pauseReplay();
+  $("replay").hidden = true;
   $("heading").textContent = title;
+  $("results").classList.remove("history");
+  window.scrollTo(0, 0);
   $("editor").hidden = $("run").hidden = true;
   $("results").hidden = $("design").hidden = false;
   for (const id of ["exports", "summary", "chart", "log"])
@@ -341,7 +530,15 @@ function events() {
       " · time in ms, UART uses its own clock",
   );
   for (const r of filtered.slice(page * 60, page * 60 + 60)) {
-    const line = el("div", "", $("log"));
+    const event = playback?.byRow.get(r);
+    const line = el(event ? "button" : "div", "", $("log"));
+    if (event) {
+      line.title = "Inspect in replay";
+      line.onclick = () => {
+        jump(event);
+        $("replay").scrollIntoView();
+      };
+    }
     for (const value of [
       r.ms === null ? "—" : r.ms.toFixed(3),
       r.node,
@@ -377,7 +574,11 @@ async function show(id) {
     fetch("/" + id + "/events.jsonl").then((r) => r.text()),
   ]);
   const c = await api("load", scenario);
-  resultMode(label(c.protocol) + " · " + c.engine);
+  resultMode(
+    (protocolNames[c.protocol] || label(c.protocol)) +
+      " · " +
+      engineNames[c.engine],
+  );
   for (const file of [
     "bundle.zip",
     "scenario.yaml",
@@ -393,7 +594,12 @@ async function show(id) {
     config = c;
     render();
   });
-  rows = raw.trim() ? raw.trim().split("\n").map((line) => JSON.parse(line)) : [];
+  rows = raw.trim()
+    ? raw
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+    : [];
   for (const [k, v] of Object.entries({
     ...metrics.counts,
     "Wall seconds": metrics.wall_s,
@@ -406,6 +612,7 @@ async function show(id) {
     events();
     return;
   }
+  startReplay(c, rows);
   const views = {
     hello: ["Greetings received", "got 'hi'"],
     flooding: ["Version adoptions", "accepted version"],
@@ -452,52 +659,42 @@ async function show(id) {
       (100 * value) / Math.max(1, ...Object.values(counts)) + "%";
     el("span", value, bar);
   }
-  const timed = rows.filter((r) => r.ms !== null);
-  if (timed.length) {
-    el("h2", "Event timeline · simulated time", $("chart"));
-    let end = 1;
-    for (const r of timed) end = Math.max(end, r.ms);
-    const lanes = el("div", "", $("chart"));
-    for (const node of Object.keys(counts)) {
-      const lane = el("div", "", lanes);
-      lane.className = "lane";
-      el("b", node, lane);
-      const bins = Array(60).fill(0);
-      for (const r of timed)
-        if (r.node === node)
-          bins[Math.min(59, Math.floor((60 * r.ms) / end))]++;
-      const peak = Math.max(1, ...bins);
-      bins.forEach((count, i) => {
-        const cell = el("i", "", lane);
-        cell.style.height = 2 + (30 * count) / peak + "px";
-        cell.title =
-          node +
-          " · " +
-          Math.round((end * i) / 60) +
-          "–" +
-          Math.round((end * (i + 1)) / 60) +
-          " ms · " +
-          count +
-          " events";
-      });
-    }
-    note(
-      "chart",
-      "0 to " +
-        Math.round(end) +
-        " ms · 60 bins, scaled per node. Hover for counts. UART records appear separately in the log.",
-    );
-  }
   events();
 }
 $("run").onclick = async () => {
+  const running = config;
+  let previewing = false;
   $("run").disabled = true;
+  $("editor").inert = true;
+  $("load").disabled = $("history").disabled = true;
   try {
-    const id = await api("run", config);
+    const id = await api("run", running);
     const start = performance.now();
     while (true) {
       const status = await api(id + "/status");
       if (status.status !== "running") break;
+      if (running.engine === "c3") {
+        const preview = await api(id + "/preview");
+        if (preview.length && !previewing) {
+          previewing = true;
+          resultMode("Running " + label(running.protocol));
+          $("design").hidden = true;
+          $("results").classList.add("live");
+          startReplay(running, preview);
+          setRange(0, playback.end);
+          playReplay();
+        }
+        if (previewing && preview.length > playback.timed.length) {
+          const old = playback;
+          const playing = !!animation,
+            time = old.time;
+          const full = old.stop === old.end;
+          indexReplay(replayEvents(running, preview));
+          setRange(old.start, full ? old.end : old.stop);
+          showTime(time);
+          if (playing) playReplay();
+        }
+      }
       $("notice").textContent =
         "Running " +
         id.slice(0, 8) +
@@ -508,25 +705,49 @@ $("run").onclick = async () => {
     }
     $("notice").textContent = "";
     await show(id);
+  } catch (error) {
+    if (previewing) draft();
+    $("notice").textContent = error.message;
   } finally {
-    $("run").disabled = false;
+    $("editor").inert = false;
+    $("results").classList.remove("live");
+    $("load").disabled = $("history").disabled = false;
+    if ($("notice").textContent.startsWith("Running "))
+      $("notice").textContent = "";
+    $("run").disabled =
+      !!unavailable || !!$("editor").querySelector("input:invalid");
   }
 };
 $("history").onclick = async () => {
   resultMode("Run history");
+  $("results").classList.add("history");
   const ids = await api("history");
   if (!ids.length) note("exports", "No saved runs yet.");
   for (const id of ids) {
     const text = await fetch("/" + id + "/scenario.yaml").then((r) => r.text());
-    button(
-      "exports",
-      id.slice(0, 8) + " · " + text.split("\n").slice(1, 3).join(" "),
-      () => show(id),
-    );
+    const c = await api("load", text).catch(() => null);
+    if (!$("results").classList.contains("history")) return;
+    const name = c
+      ? (protocolNames[c.protocol] || label(c.protocol)) +
+        " · " +
+        engineNames[c.engine] +
+        (c.positions
+          ? " · " +
+            Object.keys(c.positions).length +
+            " nodes · " +
+            c.seconds +
+            " s"
+          : "")
+      : "Unavailable";
+    button("exports", name + " · " + id.slice(0, 8), () => show(id));
   }
 };
+let radioDefaults;
 async function init() {
+  setupMap();
+  setupReplay();
   catalog = await api("catalog");
   await preset("radio", "broadcast");
+  radioDefaults = { ...config.rf };
 }
 init();

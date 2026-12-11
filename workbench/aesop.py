@@ -3,6 +3,8 @@
 
 import argparse, csv, hashlib, json, os, re, shutil, subprocess, sys, time, uuid
 import signal
+import math
+from itertools import combinations
 from collections import Counter
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +21,23 @@ from run import run as radio_run
 CATALOG = "hello flooding coap-confirmable aodv bcp-collection beacon-etx consensus ctp-collection distributed-snapshot echo ftsp-sync g-counter leader-election orw-forwarding paged-dissemination push-sum sixp-schedule spray-and-wait stabilizing-ring tag-aggregation trickle two-phase-commit".split()
 PILOTS = {"hello": 2, "flooding": 3, "coap-confirmable": 2}
 HOST = Path(os.getenv("AESOP_HOST", "espnow-sim")).resolve()
+PLACED = HERE / "host-target/release/aesop-host"
+# Role IDs follow espnow-protocols-rust 32c61ca sim/src/main.rs. Include E
+# for spray-and-wait, the final recipient in protocols/spray-and-wait.
+ROLES = {
+    "hello": "AB", "coap-confirmable": "AB", "paged-dissemination": "AB",
+    "sixp-schedule": "AB", "distributed-snapshot": "ABC", "stabilizing-ring": "ABC",
+    "push-sum": "ABC", "tag-aggregation": "ABCD", "ctp-collection": "ABCD",
+    "orw-forwarding": "ABCD", "beacon-etx": "ABCD", "bcp-collection": "ABCD",
+    "two-phase-commit": "PCQR",
+}
+# Defaults and input bounds for the corresponding protocol constructors in host.rs.
+INPUTS = {
+    "consensus": ("ABCDE", [1, 0, 1, 0, 1], 0, 1),
+    "two-phase-commit": ("PQR", [1, 1, 0], 0, 1),
+    "leader-election": ("ABCDE", [1, 2, 3, 4, 5], 1, 100),
+    "push-sum": ("ABC", [2, 4, 6], 0, 1000000),
+}
 BOOT = Path(os.getenv("AESOP_BOOT", "boot")).resolve()
 QEMU = Path(os.getenv("AESOP_QEMU", "qemu")).resolve()
 IMAGES = Path(os.getenv("AESOP_IMAGES", "images")).resolve()
@@ -49,6 +68,19 @@ def sample(engine, protocol):
     config = dict(schema=1, engine=engine, protocol=protocol)
     if engine == "host":
         return config
+    if engine == "placed":
+        ids = ROLES.get(protocol, "ABCDE")
+        points = [[5 + i * 10, 15] for i in range(len(ids))]
+        if len(ids) <= 4 or protocol == "spray-and-wait":
+            points = [[15, 8], [23, 16], [15, 16], [23, 8], [32, 8]]
+        if protocol == "two-phase-commit":
+            points = [[12, 15], [22, 15], [32, 15], [22, 25]]
+        config.update(seconds=16, seed=41, delay_ms=10, reliable_m=12, cutoff_m=18,
+                      positions=dict(zip(ids, points)))
+        if protocol in INPUTS:
+            names, values, _, _ = INPUTS[protocol]
+            config["inputs"] = dict(zip(names, values))
+        return config
     n = PILOTS[protocol] if engine == "c3" else 6
     config.update(
         seconds=9 if protocol == "hello" else 5,
@@ -71,16 +103,28 @@ def validate(c):
     e, p = c["engine"], c["protocol"]
     if not (
         (e == "radio" and p == "broadcast")
-        or (e == "host" and p in CATALOG)
+        or (e in ("host", "placed") and p in CATALOG)
         or (e == "c3" and p in PILOTS)
     ):
         raise ValueError("Unsupported engine or protocol")
-    if c.keys() != sample(e, p).keys():
+    template = sample(e, p)
+    if "inputs" in template:
+        values = c.setdefault("inputs", template["inputs"])
+        names, _, low, high = INPUTS[p]
+        if (not isinstance(values, dict) or set(values) != set(names)
+                or any(type(n) is not int or not low <= n <= high for n in values.values())):
+            raise ValueError(f"Set integer inputs for {names} between {low} and {high}")
+    if c.keys() != template.keys():
         raise ValueError("Check fields against the engine template")
     if e == "host":
         return
     pos = c["positions"]
-    if (
+    if e == "placed":
+        expected = ROLES.get(p, "ABCDE")
+        if not isinstance(pos, dict) or set(pos) != set(expected):
+            raise ValueError("Required node IDs: " + expected)
+        c["positions"] = pos = {k: pos[k] for k in expected}
+    elif (
         not isinstance(pos, dict)
         or not 2 <= len(pos) <= 26
         or list(pos) != list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"[: len(pos)])
@@ -91,17 +135,31 @@ def validate(c):
         if (
             not isinstance(xy, list)
             or len(xy) != 2
-            or any(type(v) not in (int, float) or not 0 <= v <= 10000 for v in xy)
+            or any(type(v) not in (int, float) or not -10000 <= v <= 10000 for v in xy)
         ):
-            raise ValueError("Use x,y in 0–10000 m")
+            raise ValueError("Use X and Y between -10000 and 10000 m")
     for k, lo, hi in [
         ("seconds", 1, 120),
+        ("delay_ms", 1, 60000),
         ("seed", 1, 4294944442),
         ("period_ms", 5, 60000),
         ("size", 4, 250),
     ]:
         if k in c and (type(c[k]) != int or not lo <= c[k] <= hi):
             raise ValueError(f"{k} must be an integer in {lo}–{hi}")
+    if e == "placed":
+        lo, hi = c["reliable_m"], c["cutoff_m"]
+        if (any(type(v) not in (int, float) for v in (lo, hi))
+                or not 0 <= lo < hi <= 30000):
+            raise ValueError("Use 0 ≤ reliable distance < cutoff ≤ 30000 m")
+        # Linear packet loss, quantized to the per-mille units of espnow_sim::Link.
+        links = []
+        for a, b in combinations(pos, 2):
+            d = math.dist(pos[a], pos[b])
+            loss = round(1000 * max(0, min(1, (d - lo) / (hi - lo))))
+            if loss < 1000:
+                links.append(f"{a}{b}:{loss}")
+        return links
     if e == "radio":
         senders = c["senders"]
         if (
@@ -132,6 +190,18 @@ def validate(c):
     return scene
 
 
+def c3_events(path):
+    stamp = 0
+    with path.open() as trace:
+        for line in trace:
+            if not line.endswith("\n"):
+                break  # A running guest may still be writing the final record.
+            event = json.loads(line)
+            stamp = event.get("radio_us", event.get("us", event.get("ns", stamp * 1000) / 1000))
+            yield dict(ms=stamp / 1000, node=chr(65 + event["node"]),
+                       event=event["kind"], detail=line.rstrip("\n"))
+
+
 def execute(c, out):
     scene = validate(c)
     out.mkdir(parents=True, exist_ok=False)
@@ -143,8 +213,13 @@ def execute(c, out):
     def emit(ms, node, kind, detail):
         rows.append(dict(ms=ms, node=node, event=kind, detail=detail))
 
-    if e == "host":
-        launch([HOST, p], out)
+    if e in ("host", "placed"):
+        if e == "placed":
+            values = ",".join(str(c.get("inputs", {}).get(k, 0)) for k in c["positions"])
+            launch([PLACED, p, "".join(c["positions"]), str(c["seed"]),
+                    str(c["seconds"] * 1000), str(c["delay_ms"]), values, *scene], out)
+        else:
+            launch([HOST, p], out)
         for line in (out / "stdout.log").read_text().splitlines():
             m = re.match(r"\s*(\d+) ms (\S+) (.*)", line)
             if m:
@@ -155,7 +230,10 @@ def execute(c, out):
                     (
                         "unicast"
                         if msg.startswith("->")
-                        else "broadcast" if msg.startswith("broadcast [") else "report"
+                        else "broadcast" if msg.startswith("broadcast [")
+                        else "rx" if msg.startswith("rx from ")
+                        else "timer" if msg.startswith("timer ")
+                        else "report"
                     ),
                     msg,
                 )
@@ -229,16 +307,12 @@ def execute(c, out):
         if c.get("fault") == "first":
             args.extend(["--fault", "first"])
         launch(args, out)
-        stamp = 0
-        for line in (raw / "events.jsonl").read_text().splitlines():
-            r = json.loads(line)
-            stamp = r.get("radio_us", r.get("us", r.get("ns", stamp * 1000) / 1000))
-            emit(stamp / 1000, chr(65 + r["node"]), r["kind"], line)
+        rows.extend(c3_events(raw / "events.jsonl"))
         for i, node in enumerate(c["positions"]):
             for line in (raw / f"node{i}.log").read_text(errors="replace").splitlines():
                 if "[t=" in line:
                     emit(None, node, "UART", line)
-    if not rows and e != "c3":
+    if not rows and e in ("host", "radio"):
         raise ValueError("No recognizable events, inspect raw output")
     counts = Counter(r["event"] for r in rows)
     if e == "c3":
@@ -258,7 +332,7 @@ def execute(c, out):
     with (out / "events.jsonl").open("w") as file:
         for row in rows:
             file.write(json.dumps(row) + "\n")
-    binary = HOST if e == "host" else RADIO / "radio"
+    binary = {"host": HOST, "placed": PLACED}.get(e, RADIO / "radio")
     summary = dict(
         counts=counts,
         wall_s=round(time.monotonic() - start, 3),
@@ -300,18 +374,28 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path in ("/", "/app.js", "/style.css"):
+        if self.path in ("/", "/app.js", "/topology.js", "/style.css"):
             name = self.path[1:] or "index.html"
             return self.send(
                 (HERE / name).read_bytes(),
                 {
                     "index.html": "text/html; charset=utf-8",
                     "app.js": "text/javascript",
+                    "topology.js": "text/javascript",
                     "style.css": "text/css",
                 }[name],
             )
         if self.path == "/catalog":
-            return self.send(dict(host=CATALOG, c3=list(PILOTS), radio=["broadcast"]))
+            firmware = [
+                protocol for protocol in PILOTS
+                if all(path.is_file() for path in (
+                    BOOT, QEMU / "libqemu-riscv32.so", IMAGES / (protocol + ".bin"),
+                    IMAGES / (protocol + ".json"), RADIO / "radio",
+                )) and (QEMU / "fw").is_dir()
+            ]
+            return self.send(dict(host=CATALOG, c3=list(PILOTS), radio=["broadcast"],
+                                  firmware=firmware, host_ready=HOST.is_file(),
+                                  placed_ready=PLACED.is_file(), radio_ready=(RADIO / 'radio').is_file()))
         if self.path == "/history":
             return self.send(
                 [
@@ -325,13 +409,16 @@ class Handler(BaseHTTPRequestHandler):
                 ]
             )
         m = re.fullmatch(
-            r"/([a-f0-9]{32})/(status|events.csv|events.jsonl|metrics.json|bundle.zip|scenario.yaml)",
+            r"/([a-f0-9]{32})/(status|preview|events.csv|events.jsonl|metrics.json|bundle.zip|scenario.yaml)",
             self.path,
         )
         if not m:
             return self.send_error(404)
         key, file = m.groups()
         path = RUNS / key
+        if file == "preview":
+            trace = path / "raw/events.jsonl"
+            return self.send(list(c3_events(trace)) if trace.is_file() else [])
         if file == "status":
             status = path.with_suffix(".json")
             return self.send(
@@ -408,7 +495,7 @@ if __name__ == "__main__":
     elif args.action == "import":
         print(import_bundle(args.input))
     elif args.action == "catalog":
-        print(json.dumps(dict(host=CATALOG, c3=list(PILOTS), radio=["broadcast"])))
+        print(json.dumps(dict(host=CATALOG, placed=CATALOG, c3=list(PILOTS), radio=["broadcast"])))
     elif args.action == "sample":
         print(yaml.safe_dump(sample(*args.input.split("/")), sort_keys=False))
     else:

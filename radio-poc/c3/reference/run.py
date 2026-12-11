@@ -99,7 +99,7 @@ def experiment(args):
             pipes.append(stack.enter_context(parent.makefile("r",encoding="ascii")))
         # Writes go through independent unbuffered sockets. Keep both guests paused
         # while recording the complete batch at a boundary.
-        trace=stack.enter_context((args.out/"events.jsonl").open("w"))
+        trace=stack.enter_context((args.out/"events.jsonl").open("w", buffering=1))
         def event(**fields):
             print(json.dumps(fields),file=trace)
         writes=[]

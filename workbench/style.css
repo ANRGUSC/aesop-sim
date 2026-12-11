@@ -121,7 +121,7 @@ select {
   touch-action: none;
 }
 #map:before {
-  content: "50 × 30 m";
+  content: attr(data-scale);
   position: absolute;
   bottom: 6px;
   left: 8px;
@@ -133,37 +133,14 @@ select {
   transform: translate(-50%, -50%);
   padding: 0;
   width: 32px;
-  height: 52px;
-  border: 3px dotted #c1ae70;
-  background: #164c45;
+  height: 32px;
+  border: 2px solid white;
+  background: #114d49;
+  color: white;
+  border-radius: 50%;
+  touch-action: none;
   box-shadow: 0 2px 6px #16332440;
   cursor: grab;
-}
-.board:before {
-  content: "▥";
-  background: #c3cacc;
-  display: block;
-  width: 21px;
-  margin: auto;
-  color: #455;
-  border-top: 6px solid #262828;
-}
-.board:after {
-  content: "";
-  display: block;
-  width: 13px;
-  height: 6px;
-  background: silver;
-  margin: 5px auto -6px;
-}
-.board span {
-  position: absolute;
-  top: 53px;
-  left: 3px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: #204842;
-  color: white;
 }
 .selected {
   outline: 3px solid #e9a337;
@@ -210,7 +187,7 @@ strong {
   width: 100%;
   border: none;
 }
-#log div {
+#log > :is(button, div) {
   display: grid;
   grid-template-columns: 100px 30px 125px 1fr;
   gap: 5px;
@@ -253,10 +230,10 @@ strong {
   section {
     margin-bottom: 12px;
   }
-  #log div {
+  #log > :is(button, div) {
     grid-template-columns: 70px 15px 1fr;
   }
-  #log div span:last-child {
+  #log > :is(button, div) span:last-child {
     grid-column: 1/-1;
   }
   header span {
@@ -266,16 +243,407 @@ strong {
 [hidden] {
   display: none !important;
 }
-.lane {
-  display: flex;
-  align-items: end;
+#find {
+  width: 100%;
+}
+#protocols {
+  display: grid;
   gap: 2px;
-  margin: 5px;
+  max-height: 235px;
+  overflow-y: auto;
+  margin: 8px 0 16px;
+  scrollbar-color: #91afa8 #eff5f3;
 }
-.lane b {
+#protocols button {
+  text-align: left;
+  border: 0;
+  padding: 7px 10px;
+}
+#protocols button:hover {
+  background: #edf5f3;
+}
+#protocols [aria-pressed="true"] {
+  background: #d5eee7;
+  color: #075e51;
+}
+#total {
+  color: #53756d;
+  font-weight: 500;
+  margin-left: 6px;
+}
+#guide,
+#replayGuide,
+#estimate,
+#now {
+  line-height: 1.55;
+  color: #425e58;
+  max-width: 84ch;
+}
+#mapTools label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+#mapTools input {
+  width: auto;
+  margin: 0;
+}
+#mapTools button,
+#coords button {
+  font-size: 12px;
+  padding: 6px 9px;
+}
+#legend {
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+#legend span {
+  display: inline-block;
+  margin-right: 12px;
+}
+.solid:before,
+.weak:before {
+  content: "";
+  display: inline-block;
   width: 24px;
+  border-top: 3px solid #097e74;
+  vertical-align: middle;
+  margin-right: 5px;
 }
-.lane i {
+.weak:before {
+  border-top: 3px dashed #b86820;
+}
+#stage {
+  position: relative;
+  height: clamp(245px, 37vh, 430px);
+  background: radial-gradient(#c5d9d4 1px, transparent 1px) 0 0 / 22px 22px
+    #f5faf8;
+  border-radius: 10px;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#controls {
+  margin-top: 16px;
+}
+#seek {
   flex: 1;
-  background: #33788d;
+  min-width: 100px;
+  padding: 0;
+  cursor: pointer;
+}
+#speed {
+  width: auto;
+  margin: 0;
+}
+#clock {
+  font-variant-numeric: tabular-nums;
+}
+#now {
+  min-height: 42px;
+  overflow-wrap: anywhere;
+}
+#replay {
+  border-bottom: 1px solid #dae7e3;
+  margin-bottom: 18px;
+}
+input {
+  accent-color: #076957;
+}
+#map.empty {
+  aspect-ratio: auto;
+}
+#map .board.selected {
+  background: #087969;
+}
+#map .board:active {
+  cursor: grabbing;
+}
+#map .board.compact {
+  width: 17px;
+  height: 17px;
+  font-size: 10px;
+  border-width: 1px;
+}
+#map .board:hover {
+  z-index: 3;
+}
+#inspector button {
+  font-size: 12px;
+  margin: 0 6px 10px 0;
+  padding: 6px;
+}
+#editor {
+  align-items: start;
+}
+#results.live > :not(#replay) {
+  display: none;
+}
+#workspace {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 14px;
+}
+#packet {
+  min-width: 0;
+  height: clamp(245px, 37vh, 430px);
+  overflow: auto;
+  border: 1px solid #dce5e0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+#packet h2,
+#replayGuide,
+#now {
+  margin: 0 0 6px;
+  min-height: 0;
+}
+#replayGuide {
+  max-width: none;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+#messageData {
+  background: #f0f6f5;
+  padding: 8px;
+  border-radius: 6px;
+}
+#messageData:empty {
+  display: none;
+}
+#messageData code {
+  display: block;
+  margin: 5px 0;
+}
+#related b {
+  display: block;
+  margin: 10px 0 6px;
+}
+#related button,
+#log button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid #e6ece9;
+  border-radius: 0;
+}
+#related button {
+  padding: 5px 8px;
+  font-size: 13px;
+  border-left: 4px solid;
+  font-variant-numeric: tabular-nums;
+}
+#related button[aria-current="true"],
+#related button:hover,
+#log button:hover {
+  background: #dfefeb;
+}
+.key {
+  font-size: 13px;
+}
+.key:before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  content: "";
+  background: #b35c00;
+}
+.receive:before {
+  background: #00806c;
+}
+.report:before {
+  background: #6547b5;
+  transform: rotate(45deg);
+}
+.loss:before {
+  background: #bd363d;
+}
+#controls,
+#timeTools {
+  gap: 8px;
+  margin: 10px 0;
+}
+#replay :is(button, input, select) {
+  padding: 6px 9px;
+  font-size: 13px;
+}
+#replay #seek {
+  margin: 0;
+  padding: 0;
+}
+#play {
+  min-width: 78px;
+}
+#clock {
+  min-width: 110px;
+  text-align: center;
+}
+#replay label,
+#replay label input {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+}
+#replay #timeTools input {
+  width: 110px;
+}
+#rangeNotice {
+  font-size: 13px;
+  color: #486664;
+}
+#raster {
+  position: relative;
+}
+#timeline,
+#traceMap {
+  pointer-events: auto;
+}
+#timeline {
+  touch-action: none;
+  cursor: crosshair;
+}
+#playhead,
+#selection {
+  position: absolute;
+  top: 32px;
+  bottom: 0;
+  pointer-events: none;
+}
+#selection {
+  background: #15816f30;
+  border: 1px solid #15816f;
+}
+#playhead {
+  border-left: 2px solid #142f36;
+}
+#playhead:before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -6px;
+  border: 5px solid transparent;
+  border-top-color: #142f36;
+}
+#tip {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  background: #123736;
+  color: white;
+  padding: 10px 14px;
+  border-radius: 8px;
+  max-width: min(390px, 95vw);
+  max-height: 70vh;
+  overflow: hidden;
+  font: 13px/1.45 system-ui;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 780px) {
+  #workspace {
+    grid-template-columns: 1fr;
+  }
+  #packet {
+    height: 200px;
+  }
+}
+#results.history > :not(#exports) {
+  display: none;
+}
+#results.history #exports {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+#results.history button {
+  text-align: left;
+  padding: 16px;
+}
+#mapTools {
+  gap: 7px;
+}
+#map:not(.empty) {
+  cursor: grab;
+  margin: 15px 0;
+}
+#map:not(.empty):active {
+  cursor: grabbing;
+}
+#map:before {
+  background: #ffffffde;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+#mapTools :is(#mapOut, #mapIn) {
+  font-size: 18px;
+  padding: 3px 10px;
+}
+#coords label {
+  margin-bottom: 0;
+}
+#coords input,
+#coords select {
+  padding: 6px;
+}
+#notice:not(:empty) {
+  position: sticky;
+  top: 0;
+  background: #fff6e8;
+  padding: 9px;
+  z-index: 5;
+}
+input:invalid {
+  border-color: #bd363d;
+}
+@media (max-width: 780px) {
+  #editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+  }
+  #editor > aside:first-child {
+    display: contents;
+  }
+  #editor > section {
+    order: 1;
+    margin: 0;
+  }
+  #fields,
+  #layout,
+  #inspector {
+    order: 2;
+  }
+  #protocols {
+    max-height: 102px;
+    margin: 0;
+  }
+  #editor h2 {
+    margin: 4px 0;
+  }
+  #editor label {
+    margin-bottom: 1px;
+  }
+  #coords {
+    gap: 6px;
+  }
+  #coords label {
+    width: 28%;
+  }
+  #mapTools button {
+    padding: 5px;
+  }
+  #editor > section,
+  #results {
+    padding: 10px;
+  }
+  #guide {
+    margin: 6px 0;
+  }
 }
