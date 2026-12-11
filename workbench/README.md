@@ -9,8 +9,9 @@ an empty JSONL file and a CSV with column headings.
 Run on Linux with Python 3.12 and PyYAML. All commands below start in this directory. The browser uses local files and a loopback service. Install the engines you intend to use.
 
 * **Radio traffic** opens initially. Build [radio-poc/radio](../radio-poc/README.md) against ns-3.44. Drag boards, drag the add button onto the map or choose a node and edit x/y in metres. Coordinates range from −10,000 to 10,000 m. Dashed axes cross at (0, 0). X increases to the right and Y increases downward. Apply Grid or Random after changing N. Both replace the layout. Explicit coordinates are saved. Senders transmit synchronously, starting at 10 ms. Reception counts include all listeners. See the [office model and fit limits](../radio-poc/RF-PROFILE.md).
-* **Rust · editable links** runs all 22 demos with user-defined coordinates. Install Cargo and use the build instructions below. This is the default Rust execution mode when installed.
-* **Rust · fixed demo** requires a local espnow-protocols-rust checkout. Run `cargo build --locked -p espnow-sim` in that repo and set AESOP_HOST to the absolute path of target/debug/espnow-sim. Tested with revision 32c61caae0e26ff68bd759b799bef35152098d2f. This legacy mode preserves the compiled topology and schedule. Search the protocol list and use Execution to switch engines for Hello, flooding and CoAP.
+* **Rust + ns-3 Wi-Fi** runs all 22 demos over one shared radio channel. This is the default for Rust protocols when both components are installed.
+* **Rust · simplified links** runs the same 22 demos with independent distance-based deliveries. Existing `placed` scenarios keep their original model.
+* **Rust · fixed demo** requires a local espnow-protocols-rust checkout. Run `cargo build --locked -p espnow-sim` in that repo and set AESOP_HOST to the absolute path of target/debug/espnow-sim. Tested with revision 32c61caae0e26ff68bd759b799bef35152098d2f. This legacy mode preserves the compiled topology and schedule. Use Execution to switch engines.
 * **C3 firmware** needs the radio, [reference loader, PICSimLab library and ROM](../radio-poc/c3/reference/README.md) and [Rust image builds](../radio-poc/c3/reference/HELLO.md). Set AESOP_BOOT to the reference boot executable, AESOP_QEMU to the directory containing libqemu-riscv32.so and fw/, and AESOP_IMAGES to one directory containing each protocol's .bin and .json files named by slug. Set LD_LIBRARY_PATH for libfdt if needed. Use the reference runner's pinned revision. C3 identities and timers are compiled in. Configure position, radio, seed, duration and CoAP faults here.
 
 ```sh
@@ -21,6 +22,7 @@ python aesop.py sample radio/broadcast > trial.yaml
 python aesop.py validate trial.yaml
 python aesop.py run trial.yaml --out trial
 python aesop.py import trial.bundle.zip
+python aesop.py sample ns3/bcp-collection
 python aesop.py sample placed/bcp-collection
 python aesop.py sample host/bcp-collection
 python aesop.py sample c3/coap-confirmable
@@ -42,6 +44,47 @@ python3 aesop.py sample placed/flooding > flood.yaml
 python3 aesop.py run flood.yaml
 python3 aesop.py gui
 ```
+
+### Shared Wi-Fi channel (`engine: ns3`)
+
+Build [radio-poc/radio against ns-3.44](../radio-poc/README.md) and run
+`build_host.py` above, including when upgrading from the simplified adapter.
+Use **Execution** to switch models on a selected protocol. Positions, seed,
+duration and protocol inputs carry across. Each model retains its own channel
+settings. The seed controls different random processes in the two engines.
+
+```sh
+python3 aesop.py sample ns3/push-sum > shared.yaml
+python3 aesop.py run shared.yaml
+```
+
+[ns3.rs](ns3.rs) keeps one instance of each Rust node and one live
+[ns-3 radio](../radio-poc/radio.cc) per run. It wraps the original application
+bytes in ESP-NOW v1 action bodies. The radio models carrier sensing, backoff,
+interference, half-duplex reception, and unicast ACKs and retries. All nodes
+use one 1 Mbps DSSS channel with the [office profile](../radio-poc/RF-PROFILE.md).
+No map threshold filters deliveries. Echo treats the other participants as
+configured peers, so unreachable participants may prevent completion.
+
+The radio records microsecond timestamps. The Rust API takes milliseconds.
+The adapter passes MAC receptions into Rust in radio order at the next
+1 ms boundary, before timers due then. It queues all resulting sends before
+advancing the radio again. Sends at the same boundary can overlap. The
+scheduling window is half-open, so a timer due exactly at the stop time
+does not start another transmission. This timing convention can synchronize
+relays. No artificial jitter is added. A radio reception can precede the
+corresponding protocol report by up to one tick plus any application delay.
+
+Try **Push-Sum** and select a unicast to see attempts, delivery and ACK
+grouped by request. In **G-counter** all nodes can broadcast simultaneously
+and miss one another even on strong links. The tests include a separate
+Flooding experiment with an idle receiver and two equal-power relays.
+A broadcast completion records the end of transmission and does not certify
+reception. The simulator runs host Rust code, with no C3 firmware execution
+or calibrated CPU timing. Bundles include placement input, the combined trace
+and SHA-256 hashes of both executables.
+
+### Simplified links (`engine: placed`)
 
 Choose **Flooding**, run the default line, then move C away from its neighbors
 and rerun. Compare version adoptions on D and E. The Rust adapter creates
@@ -68,7 +111,7 @@ With the editable runner built, start a separate server for test data with
 `AESOP_RUNS=$(mktemp -d) python3 aesop.py gui --port 8788`. Install Python
 Playwright and its Chromium browser in the testing environment. From a second
 terminal run `AESOP_URL=http://127.0.0.1:8788 python3 check_browser.py`.
-Set `AESOP_BROWSER=msedge` to use installed Edge. This creates three saved runs.
+Set `AESOP_BROWSER=msedge` to use installed Edge. This creates three saved runs, plus one when ns-3 is available.
 
 ## Compare random realizations
 
@@ -77,7 +120,7 @@ and changes only its link or radio seed. Each run gets its own history entry.
 **Previous result** opens the source run. **Save YAML** on the results page
 includes the displayed seed. **Play** replays the existing trace.
 
-For a quick example, choose Hello with editable links and put A at (0, 0)
+For a quick example, choose Hello with simplified links and put A at (0, 0)
 and B at (15, 0). At the default 12 m reliable distance and 18 m cutoff,
 each greeting has a 50% delivery probability. Compare the received greetings
 across several runs. Different seeds can produce the same outcome. If every
@@ -114,8 +157,8 @@ general reception trace and uses a circular layout.
 
 The inspector shows raw event details, available frame bytes and decoded
 fields for Push-Sum, two-phase commit, consensus and leader election.
-Radio requests and C3 frames have associated event histories. Rust events
-show nearby activity at the same node. Charts and logs cover the whole run.
+Radio requests, Rust + ns-3 messages and C3 frames have associated event histories.
+Other Rust events show nearby activity at the same node. Charts and logs cover the whole run.
 Click a bar to filter the log or a timed row to jump to its event.
 
 C3 time uses radio time, runner microseconds or descriptor/IRQ nanoseconds

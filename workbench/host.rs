@@ -3,6 +3,7 @@
 // and protocol-api/src/lib.rs. The external crates retain their own license.
 use espnow_sim::{Link, Simulator};
 use protocol_api::{Action, Event, NodeId, NodeSet, Protocol};
+mod ns3;
 
 struct Observed {
     id: NodeId,
@@ -74,6 +75,17 @@ fn instance(name: &str, id: NodeId, peers: NodeSet, value: u32) -> Box<dyn Proto
 fn main() {
     let mut args = std::env::args().skip(1);
     let name = args.next().unwrap();
+    if name == "--version" {
+        println!("aesop-host ns3-v1");
+        return;
+    }
+    if name == "--ns3" {
+        let args: Vec<_> = args.collect();
+        let [protocol, ids, inputs, until, radio, header] = args.as_slice() else {
+            panic!("expected protocol, ids, inputs, duration, radio and placement");
+        };
+        return ns3::run(protocol, ids, inputs, until.parse().unwrap(), radio, header);
+    }
     let ids = args.next().unwrap();
     let seed = args.next().unwrap().parse().unwrap();
     let until = args.next().unwrap().parse().unwrap();

@@ -17,7 +17,8 @@ function el(tag, text, parent) {
   return item;
 }
 const engineNames = {
-  placed: "Rust · editable links",
+  ns3: "Rust + ns-3 Wi-Fi",
+  placed: "Rust · simplified links",
   host: "Rust · fixed demo",
   c3: "C3 firmware + ns-3",
   radio: "ns-3 · broadcast",
@@ -46,7 +47,9 @@ window.onunhandledrejection = (e) =>
   ($("notice").textContent = e.reason.message);
 function validateFields() {
   const invalid = $("editor").querySelector("input:invalid");
-  const [reliable, cutoff] = $("inspector").querySelectorAll("input");
+  const [reliable, cutoff] = $("inspector").querySelectorAll(
+    "input[data-distance]",
+  );
   if (
     config?.engine === "placed" &&
     cutoff &&
@@ -79,6 +82,8 @@ function field(parent, title, target, key, type = "number", after = () => {}) {
       reliable_m: [0, 30000],
       cutoff_m: [0, 30000],
     };
+    if (key === "reliable_m" || key === "cutoff_m")
+      input.dataset.distance = key;
     if (parent === "coords") {
       input.min = -10000;
       input.max = 10000;
@@ -116,11 +121,22 @@ function draft() {
   validateFields();
 }
 const drafts = new Map();
+const editable = (engine) => engine === "ns3" || engine === "placed";
+let preferredModel;
 async function preset(engine, protocol) {
   if (config) drafts.set(config.engine + "/" + config.protocol, config);
   const next =
     drafts.get(engine + "/" + protocol) ||
     (await api("sample", { engine, protocol }));
+  if (editable(engine)) {
+    preferredModel = engine;
+    if (editable(config?.engine) && protocol === config.protocol) {
+      // Compare models on the same experiment. Keep RF and simplified
+      // distance settings in their respective drafts.
+      for (const key of ["positions", "inputs", "seconds", "seed"])
+        if (key in config) next[key] = structuredClone(config[key]);
+    }
+  }
   config = next;
   render();
 }
@@ -137,13 +153,16 @@ function listProtocols() {
       const engine =
         p === "broadcast"
           ? "radio"
-          : catalog.placed_ready
-            ? "placed"
-            : catalog.firmware?.includes(p)
-              ? "c3"
-              : catalog.host_ready
-                ? "host"
-                : "placed";
+          : preferredModel ||
+            (catalog.ns3_ready
+              ? "ns3"
+              : catalog.placed_ready
+                ? "placed"
+                : catalog.firmware?.includes(p)
+                  ? "c3"
+                  : catalog.host_ready
+                    ? "host"
+                    : "placed");
       preset(engine, p);
     });
     choice.setAttribute("aria-pressed", p === config.protocol);
@@ -178,11 +197,14 @@ function render() {
     radio
       ? ["radio"]
       : catalog.c3.includes(protocol)
-        ? ["placed", "c3", "host"]
-        : ["placed", "host"],
+        ? ["ns3", "placed", "c3", "host"]
+        : ["ns3", "placed", "host"],
     engine,
   );
   unavailable = "";
+  if (engine === "ns3" && !catalog.ns3_ready)
+    unavailable =
+      "Build radio-poc/radio and rebuild the Rust adapter with build_host.py, or select Rust · simplified links.";
   if (placed && !catalog.placed_ready)
     unavailable =
       "Run python3 build_host.py with your Rust checkout to enable editable links.";
@@ -205,7 +227,7 @@ function render() {
     el("h2", protocolNames[protocol] || label(protocol), $("map"));
     note(
       "map",
-      "This historical preset uses a fixed topology. Choose Rust · editable links to move nodes.",
+      "This historical preset uses a fixed topology. Choose Rust · simplified links to move nodes.",
     );
     note(
       "inspector",
@@ -215,7 +237,12 @@ function render() {
   }
   field("fields", "Duration · s", config, "seconds");
   field("fields", placed ? "Link seed" : "Radio seed", config, "seed");
-  if (placed) {
+  if (engine === "ns3") {
+    note(
+      "fields",
+      "All nodes share one Wi-Fi channel. The radio handles contention, interference and unicast retries. Switch to simplified links to compare the same layout.",
+    );
+  } else if (placed) {
     field("fields", "Link delay · ms", config, "delay_ms");
     note(
       "fields",
@@ -267,6 +294,21 @@ function render() {
   field("generator", "Placement seed", layout, "seed");
   button("generator", "Grid", () => arrange(layout, false));
   button("generator", "Random", () => arrange(layout, true));
+  if (config.inputs) {
+    const [title, min, max] = {
+      "two-phase-commit": ["Vote to commit · 0 or 1", 0, 1],
+      consensus: ["Initial vote · 0 or 1", 0, 1],
+      "leader-election": ["Priority · 1–100", 1, 100],
+      "push-sum": ["Initial value", 0, 1000000],
+    }[protocol];
+    el("h2", title, $("inspector"));
+    for (const node of Object.keys(config.inputs)) {
+      const f = field("inspector", "Node " + node, config.inputs, node);
+      f.min = min;
+      f.max = max;
+      f.step = 1;
+    }
+  }
   if (placed) {
     el("h2", "Distance-based links", $("inspector"));
     note(
@@ -289,21 +331,6 @@ function render() {
       "number",
       refreshLinks,
     );
-    if (config.inputs) {
-      const [title, min, max] = {
-        "two-phase-commit": ["Vote to commit · 0 or 1", 0, 1],
-        consensus: ["Initial vote · 0 or 1", 0, 1],
-        "leader-election": ["Priority · 1–100", 1, 100],
-        "push-sum": ["Initial value", 0, 1000000],
-      }[protocol];
-      el("h2", title, $("inspector"));
-      for (const node of Object.keys(config.inputs)) {
-        const f = field("inspector", "Node " + node, config.inputs, node);
-        f.min = min;
-        f.max = max;
-        f.step = 1;
-      }
-    }
     el("div", "", $("inspector")).id = "neighbors";
     draw();
     return;
@@ -543,7 +570,7 @@ function showRunControls(c, id, previous) {
   if (!ready) hint = "Install this engine locally to re-run this result.";
   else if (!seeded)
     hint =
-      "The fixed demo repeats the same setup. Choose Rust · editable links for seeded packet loss.";
+      "The fixed demo repeats the same setup. Choose Rust · simplified links for seeded packet loss.";
   else if (c.engine === "placed" && !hasRandomLinks(c))
     hint =
       "All links have 0% or 100% delivery. For different outcomes, edit a copy and place a communicating pair between " +
