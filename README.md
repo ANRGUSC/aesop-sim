@@ -19,6 +19,8 @@ python3 radio-poc/c3/reference/check.py radio-poc/c3/reference/evidence/first-id
 
 The live experiments target x86-64 Linux. The reference run uses a pinned emulator and ESP-IDF sample image, a fixed-rate single-channel radio model, and two guests. The results describe these fixtures. Physical timing, radio performance, and energy use require hardware validation.
 
+See the [project TODO list](TODO.md) for planned investigations.
+
 ## License
 
 Copyright (c) 2026 Bhaskar Krishnamachari, ANRG USC.
