@@ -7,6 +7,54 @@ import aesop as a
 
 
 class Workbench(unittest.TestCase):
+    def test_placed_links(self):
+        for protocol in a.CATALOG:
+            self.assertTrue(a.validate(a.sample("placed", protocol)))
+        c = a.sample("placed", "hello")
+        c["positions"] = {"B": [5, -1], "A": [-10, -1]}
+        self.assertEqual(a.validate(c), ["AB:500"])
+        c["positions"]["A"][0] = -13
+        self.assertEqual(a.validate(c), [])
+        c["cutoff_m"] = c["reliable_m"]
+        with self.assertRaises(ValueError):
+            a.validate(c)
+        c = a.sample("placed", "two-phase-commit")
+        c["inputs"]["P"] = 2
+        with self.assertRaises(ValueError):
+            a.validate(c)
+
+    @unittest.skipUnless(a.PLACED.is_file(), "Build the Rust adapter first")
+    def test_connectivity_changes_all_demos(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for protocol in a.CATALOG:
+                with self.subTest(protocol=protocol):
+                    c = a.sample("placed", protocol)
+                    out = a.Path(folder) / protocol
+                    self.assertGreater(a.execute(c, out)["counts"]["rx"], 0)
+                    c["positions"] = {k: [100*i, 0] for i, k in enumerate(c["positions"])}
+                    isolated = a.execute(c, out.with_suffix(".isolated"))
+                    self.assertEqual(isolated["counts"]["rx"], 0)
+
+    @unittest.skipUnless(a.PLACED.is_file(), "Build the Rust adapter first")
+    def test_commit_votes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c = a.sample("placed", "two-phase-commit")
+            for vote, outcome in enumerate(["ABORT", "COMMIT"]):
+                c["inputs"]["R"] = vote
+                out = a.Path(folder) / outcome
+                a.execute(c, out)
+                self.assertIn("outcome = " + outcome, (out / "stdout.log").read_text())
+
+    def test_signed_positions(self):
+        for engine, protocol in [("radio", "broadcast"), ("c3", "hello")]:
+            config = a.sample(engine, protocol)
+            config["positions"]["A"] = [-10000, -2.5]
+            scene = a.validate(config)
+            self.assertEqual(scene["network"]["nodes"][0]["position"], {"x": -10000, "y": -2.5})
+            config["positions"]["A"] = [0, -10001]
+            with self.assertRaises(ValueError):
+                a.validate(config)
+
     def test_idle_c3_bundle(self):
         def idle_runner(args, out):
             raw = out / "raw"
