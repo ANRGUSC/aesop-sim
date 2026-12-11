@@ -14,6 +14,73 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def check_descriptor_history(rows, protocol):
+    frames = {}
+    keys = {}
+    admitted = set()
+    requested = set()
+    attempted = set()
+    received = set()
+    handled = set()
+    terminal = {}
+    completed = set()
+    for row in rows:
+        kind = row["kind"]
+        if kind == "timer_slip":
+            continue
+        node = row["node"]
+        if kind in ("descriptor", "admit", "irq"):
+            ref = (node, row["descriptor_id"])
+            if kind == "descriptor":
+                require(ref not in frames, f"duplicate descriptor {ref}")
+                frames[ref] = bytes.fromhex(row["mpdu"])
+            elif kind == "admit":
+                key = row["key"]
+                require(ref in frames and ref not in admitted and key not in keys, f"invalid admission {ref}")
+                admitted.add(ref)
+                keys[key] = ref
+            else:
+                require(ref in terminal and ref not in completed, f"unmatched IRQ {ref}")
+                success, stamp = terminal[ref]
+                require(row["ok"] == success and row["ns"] >= stamp * 1000, f"wrong completion {ref}")
+                completed.add(ref)
+            continue
+
+        ref = keys.get(row["key"])
+        require(ref is not None and ref[0] == row["src"], "unknown radio key or sender")
+        endpoint = (ref, node)
+        if kind in ("coap_ack_withheld", "duplicate_filtered"):
+            require(endpoint in received and endpoint not in handled, f"{kind} without matching RX {endpoint}")
+            handled.add(endpoint)
+            if kind == "coap_ack_withheld":
+                require(protocol == "coap-confirmable" and (ref[0], node) == (1, 0)
+                        and frames[ref][39:-4] == bytes.fromhex("d1020700"), "withheld wrong ACK")
+            continue
+        require(row["descriptor_id"] == ref[1], f"radio descriptor/key mismatch {ref}")
+        if kind == "rx":
+            require(ref in attempted and endpoint not in received and node != ref[0], f"invalid RX {endpoint}")
+            if protocol == "coap-confirmable":
+                require(node == 1 - ref[0], "wrong unicast receiver")
+            received.add(endpoint)
+            continue
+        require(node == ref[0], f"wrong transmitting node {ref}")
+        if kind == "request":
+            require(ref not in requested, f"duplicate request {ref}")
+            requested.add(ref)
+        elif kind == "attempt":
+            require(ref in requested and ref not in attempted, f"invalid attempt {ref}")
+            attempted.add(ref)
+        elif kind in ("acked", "failed", "broadcast_done"):
+            require(ref in attempted and ref not in terminal, f"unmatched radio completion {ref}")
+            require((kind == "broadcast_done") == (protocol == "flooding"), "wrong radio completion type")
+            if kind == "acked":
+                require((ref, 1 - node) in received, f"ACK without unicast RX {ref}")
+            terminal[ref] = (kind != "failed", row["radio_us"])
+        else:
+            require(kind == "retry_backoff", f"unknown event {kind}")
+    require(completed == frames.keys(), "descriptor without terminal result and IRQ")
+
+
 def check(folder):
     config = json.loads((folder / "config.json").read_text())
     protocol = config["profile"].removeprefix("rust-").removesuffix("-v1")
@@ -25,6 +92,7 @@ def check(folder):
         require(not re.search(r"Guru Meditation|abort\(\)|wisim rejected|initialization failed|stack overflow|Rebooting", log), "guest error")
         logs.append(log)
     rows = [json.loads(line) for line in (folder / "events.jsonl").read_text().splitlines()]
+    check_descriptor_history(rows, protocol)
     events = Counter(r["kind"] for r in rows)
     tx = [r for r in rows if r["kind"] == "descriptor"]
     require(len(tx) == events["attempt"] == events["irq"], "outstanding or multiply attempted descriptors")
