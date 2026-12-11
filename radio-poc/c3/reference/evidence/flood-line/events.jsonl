@@ -1,0 +1,22 @@
+{"kind": "descriptor", "node": 0, "descriptor_id": 1, "ns": 1081247936, "desc": "3fc9d03c", "buf": "3fc9d090", "channel": 1, "mpdu": "d0000000ffffffffffff020000000001ffffffffffff00007f18fe34bcd42279dd1118fe34040202410100000068656c6c6f21a5efbead"}
+{"kind": "admit", "key": 1, "node": 0, "descriptor_id": 1, "us": 1081400, "retry": false}
+{"kind": "request", "radio_us": 1081400, "boundary_us": 1081600, "node": 0, "key": 1, "descriptor_id": 1, "src": 0}
+{"kind": "attempt", "radio_us": 1081450, "boundary_us": 1081600, "node": 0, "key": 1, "descriptor_id": 1, "src": 0}
+{"kind": "broadcast_done", "radio_us": 1082082, "boundary_us": 1082200, "node": 0, "key": 1, "descriptor_id": 1, "src": 0}
+{"kind": "rx", "radio_us": 1082082, "boundary_us": 1082200, "node": 1, "key": 1, "descriptor_id": 1, "src": 0}
+{"kind": "irq", "node": 0, "descriptor_id": 1, "ok": 1, "ns": 1082200000}
+{"kind": "descriptor", "node": 1, "descriptor_id": 1, "ns": 1082466176, "desc": "3fc9d03c", "buf": "3fc9d090", "channel": 1, "mpdu": "d0000000ffffffffffff020000000002ffffffffffff00007f18fe3438d62156dd1118fe34040202410100000068656c6c6f21a5efbead"}
+{"kind": "admit", "key": 2, "node": 1, "descriptor_id": 1, "us": 1082600, "retry": false}
+{"kind": "request", "radio_us": 1082600, "boundary_us": 1082800, "node": 1, "key": 2, "descriptor_id": 1, "src": 1}
+{"kind": "attempt", "radio_us": 1082650, "boundary_us": 1082800, "node": 1, "key": 2, "descriptor_id": 1, "src": 1}
+{"kind": "broadcast_done", "radio_us": 1083282, "boundary_us": 1083400, "node": 1, "key": 2, "descriptor_id": 1, "src": 1}
+{"kind": "rx", "radio_us": 1083282, "boundary_us": 1083400, "node": 0, "key": 2, "descriptor_id": 1, "src": 1}
+{"kind": "rx", "radio_us": 1083282, "boundary_us": 1083400, "node": 2, "key": 2, "descriptor_id": 1, "src": 1}
+{"kind": "irq", "node": 1, "descriptor_id": 1, "ok": 1, "ns": 1083400000}
+{"kind": "descriptor", "node": 2, "descriptor_id": 1, "ns": 1083667208, "desc": "3fc9d03c", "buf": "3fc9d090", "channel": 1, "mpdu": "d0000000ffffffffffff020000000003ffffffffffff00007f18fe34347d2840dd1118fe34040202410100000068656c6c6f21a5efbead"}
+{"kind": "admit", "key": 3, "node": 2, "descriptor_id": 1, "us": 1083800, "retry": false}
+{"kind": "request", "radio_us": 1083800, "boundary_us": 1084000, "node": 2, "key": 3, "descriptor_id": 1, "src": 2}
+{"kind": "attempt", "radio_us": 1083850, "boundary_us": 1084000, "node": 2, "key": 3, "descriptor_id": 1, "src": 2}
+{"kind": "broadcast_done", "radio_us": 1084482, "boundary_us": 1084600, "node": 2, "key": 3, "descriptor_id": 1, "src": 2}
+{"kind": "rx", "radio_us": 1084482, "boundary_us": 1084600, "node": 1, "key": 3, "descriptor_id": 1, "src": 2}
+{"kind": "irq", "node": 2, "descriptor_id": 1, "ok": 1, "ns": 1084600000}

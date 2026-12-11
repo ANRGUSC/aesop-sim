@@ -1,0 +1,22 @@
+{
+  "sends": 4,
+  "receives": 4,
+  "timers": [
+    {
+      "deadline_us": 1080819,
+      "service_us": 1080909
+    },
+    {
+      "deadline_us": 3081175,
+      "service_us": 3081269
+    },
+    {
+      "deadline_us": 5081517,
+      "service_us": 5081611
+    },
+    {
+      "deadline_us": 7081858,
+      "service_us": 7081952
+    }
+  ]
+}

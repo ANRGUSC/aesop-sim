@@ -1,0 +1,1 @@
+{"drop_first_coap_ack": false, "disable_b_to_c": false, "disable_a_to_b": false, "fault": "good", "stagger_us": 20000, "tick_us": 200, "seconds": 4, "profile": "rust-flooding-v1", "revision": "32c61caae0e26ff68bd759b799bef35152098d2f", "boot_offsets_us": [0, 20000, 40000], "flash_sha256": "81d150d0a23ec72438b635fa11650a0609efc31682c3e5615d621b8699f4c82e"}
