@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Build a pinned Rust Hello firmware and check the two-node AESOP pilot."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -114,6 +115,15 @@ def check(folder):
     rows = [json.loads(line) for line in (folder/"events.jsonl").read_text().splitlines()]
     tx = [r for r in rows if r["kind"]=="descriptor"]
     rx = [r for r in rows if r["kind"]=="rx"]
+    # IDs are per sender and independent of reusable DMA addresses.
+    sent = {(r["node"], r["descriptor_id"]) for r in tx}
+    if len(sent) != len(tx):
+        raise ValueError("repeated Hello transmit descriptor ID")
+    wanted = Counter() if config["disable_a_to_b"] else Counter(sent)
+    observed = Counter((r["src"], r["descriptor_id"]) for r in rx)
+    if observed != wanted:
+        raise ValueError(f"Hello reception IDs: missing={dict(wanted - observed)}, "
+                         f"extra={dict(observed - wanted)}")
     expected = 0 if config["disable_a_to_b"] else sends
     if (sends < 3 or len(deadlines)!=sends or len(tx)!=sends or len(rx)!=expected or receives!=expected
             or any(r["node"]!=0 or bytes.fromhex(r["mpdu"])[4:10]!=b"\xff"*6 for r in tx)
