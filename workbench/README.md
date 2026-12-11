@@ -1,5 +1,11 @@
 # AESOP Workbench
 
+The CLI and browser allow 600 seconds of wall time per engine run. Set
+`AESOP_TIMEOUT_S` to a positive integer before starting either to change the limit.
+On timeout the worker stops the engine and its guests and reports a failed run.
+A C3 run can finish before the first transmission. It still exports the logs,
+an empty JSONL file and a CSV with column headings.
+
 Run on Linux with Python 3.12 and PyYAML. All commands below start in this directory. The browser uses local files and a loopback service. Install the engines you intend to use.
 
 * **Radio traffic** opens initially. Build [radio-poc/radio](../radio-poc/README.md) against ns-3.44. Drag boards, drag the add button onto the map or choose a node and edit x/y in metres. The origin is the top left. Apply Grid or Random after changing N. Both replace the layout. Explicit coordinates are saved. Senders transmit synchronously, starting at 10 ms. Reception counts include all listeners. See the [office model and fit limits](../radio-poc/RF-PROFILE.md).

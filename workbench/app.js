@@ -393,16 +393,18 @@ async function show(id) {
     config = c;
     render();
   });
-  rows = raw
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line));
+  rows = raw.trim() ? raw.trim().split("\n").map((line) => JSON.parse(line)) : [];
   for (const [k, v] of Object.entries({
     ...metrics.counts,
     "Wall seconds": metrics.wall_s,
   })) {
     const item = el("div", k, $("summary"));
     el("strong", v, item);
+  }
+  if (!rows.length) {
+    $("chartTitle").textContent = "Run completed with no recorded events";
+    events();
+    return;
   }
   const views = {
     hello: ["Greetings received", "got 'hi'"],

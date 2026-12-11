@@ -2,6 +2,7 @@
 """Local AESOP experiment worker and CLI."""
 
 import argparse, csv, hashlib, json, os, re, shutil, subprocess, sys, time, uuid
+import signal
 from collections import Counter
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +24,25 @@ QEMU = Path(os.getenv("AESOP_QEMU", "qemu")).resolve()
 IMAGES = Path(os.getenv("AESOP_IMAGES", "images")).resolve()
 RUNS = Path(os.getenv("AESOP_RUNS", "runs")).resolve()
 LOCK = Lock()
+ENGINE_TIMEOUT = int(os.getenv("AESOP_TIMEOUT_S", "600"))
+if ENGINE_TIMEOUT <= 0:
+    raise ValueError("AESOP_TIMEOUT_S must be a positive integer")
+
+
+def launch(args, out):
+    # The C3 coordinator starts the radio and guests in its own process group.
+    with (out / "stdout.log").open("w") as stdout, (out / "stderr.log").open("w") as stderr:
+        with subprocess.Popen(args, stdout=stdout, stderr=stderr, start_new_session=True) as process:
+            try:
+                status = process.wait(timeout=ENGINE_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                raise
+            if status:
+                raise subprocess.CalledProcessError(status, args)
 
 
 def sample(engine, protocol):
@@ -123,14 +143,8 @@ def execute(c, out):
     def emit(ms, node, kind, detail):
         rows.append(dict(ms=ms, node=node, event=kind, detail=detail))
 
-    def launch(args):
-        with (out / "stdout.log").open("w") as stdout, (out / "stderr.log").open(
-            "w"
-        ) as stderr:
-            subprocess.run(args, stdout=stdout, stderr=stderr, check=True)
-
     if e == "host":
-        launch([HOST, p])
+        launch([HOST, p], out)
         for line in (out / "stdout.log").read_text().splitlines():
             m = re.match(r"\s*(\d+) ms (\S+) (.*)", line)
             if m:
@@ -173,7 +187,8 @@ def execute(c, out):
                 scenario=scene,
                 streams=streams,
                 stop_us=stop,
-            )
+            ),
+            timeout=ENGINE_TIMEOUT,
         )
         (out / "radio.csv").write_text(raw)
         for r in csv.DictReader(raw.splitlines()):
@@ -213,7 +228,7 @@ def execute(c, out):
             args.append("--drop-first-coap-ack")
         if c.get("fault") == "first":
             args.extend(["--fault", "first"])
-        launch(args)
+        launch(args, out)
         stamp = 0
         for line in (raw / "events.jsonl").read_text().splitlines():
             r = json.loads(line)
@@ -223,7 +238,7 @@ def execute(c, out):
             for line in (raw / f"node{i}.log").read_text(errors="replace").splitlines():
                 if "[t=" in line:
                     emit(None, node, "UART", line)
-    if not rows:
+    if not rows and e != "c3":
         raise ValueError("No recognizable events, inspect raw output")
     counts = Counter(r["event"] for r in rows)
     if e == "c3":
@@ -237,7 +252,7 @@ def execute(c, out):
             if n:
                 counts[name] = n
     with (out / "events.csv").open("w") as file:
-        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(file, fieldnames=["ms", "node", "event", "detail"])
         writer.writeheader()
         writer.writerows(rows)
     with (out / "events.jsonl").open("w") as file:
