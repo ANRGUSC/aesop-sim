@@ -1,0 +1,1 @@
+{"drop_first_coap_ack": false, "disable_b_to_c": false, "disable_a_to_b": false, "fault": "first", "stagger_us": 20000, "tick_us": 200, "seconds": 5, "profile": "rust-coap-confirmable-v1", "revision": "32c61caae0e26ff68bd759b799bef35152098d2f", "boot_offsets_us": [20000, 0], "flash_sha256": "f9d76fb7a648c2bc3e65f21f53373375a1fa6a6b7e7e51903e67c493d601406a"}

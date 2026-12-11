@@ -28,3 +28,11 @@ The healthy link uses 65 dB attenuation in each direction. The isolated case rai
 The ESP-IDF 5.4.2 Hello TX descriptor includes a four-byte trailer after the length-declared vendor element. The radio backend and the RX adapter each add an FCS for their own representation. When the original descriptor trailer was retained as payload, the healthy control showed four ns-3 receptions and zero Rust receive reports. Stripping that slot once at the descriptor boundary restored guest delivery. The layout check is scoped to this single-element firmware profile.
 
 Replay the [healthy](evidence/hello-healthy) and [isolated](evidence/hello-isolated) receipts with `python3 radio-poc/c3/reference/hello.py check radio-poc/c3/reference/evidence/hello-healthy` or substitute hello-isolated. Over nine simulated seconds A broadcast four times in both runs. B decoded four messages on the healthy link and zero on the isolated link.
+
+## Flooding and CoAP-confirmable
+
+Use the same build and run commands above, adding `--protocol flooding` or `--protocol coap-confirmable` to the build command and using the matching .bin and .json filenames. Run the flood for four seconds on the default A–B–C line, then repeat with `--disable-b-to-c`. A and C are out of range. The flood build logs logical wisim broadcasts. The checker validates the version and value on the wire, the adoption reports, and the directed reception hops.
+
+Run CoAP for five seconds in three fresh output directories with default settings, `--drop-first-coap-ack`, and `--fault first`. The receiver boots 20 ms earlier than the initiator, which starts the exchange immediately. The application-loss fixture withholds the first decoded ACK envelope (MID 7) from guest RX after successful link reception. The MAC fault drops the first Wi-Fi ACK at each transmitting node. The CoAP build uses the pinned upstream adapter and 4096-byte dispatcher stack. Extra printf probes on this stack caused a reboot in a diagnostic build. Its three acceptance runs use the existing Rust application reports.
+
+`python3 radio-poc/c3/reference/check_mesh.py OUTPUT_DIRECTORY` checks either protocol. Archived live captures are under evidence/{flood-line,flood-cut,coap-good,coap-app,coap-mac}. These finite scenarios test the Rust firmware and its runtime. They do not rerun the Lean proof pipeline or establish hardware timing.

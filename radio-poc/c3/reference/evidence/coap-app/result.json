@@ -1,0 +1,9 @@
+{
+  "logical_con": 2,
+  "logical_ack": 2,
+  "receiver_effects": 1,
+  "completion_attempts": 2,
+  "mac_attempts": 4,
+  "mac_failed": 0,
+  "application_ack_withheld": 1
+}

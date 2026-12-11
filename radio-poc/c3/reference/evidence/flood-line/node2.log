@@ -1,0 +1,92 @@
+Adding SPI flash device
+guest initialized
+ESP-ROM:esp32c3-api1-20210207
+Build:Feb  7 2021
+rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fcd5820,len:0x1574
+load:0x403cc710,len:0xc34
+load:0x403ce710,len:0x2f64
+entry 0x403cc71a
+I (0) boot: ESP-IDF v5.4.2 2nd stage bootloader
+I (0) boot: compile time Dec 11 2026 11:20:35
+I (0) boot: chip revision: v0.3
+I (0) boot: efuse block revision: v0.0
+I (0) boot.esp32c3: SPI Speed      : 80MHz
+I (0) boot.esp32c3: SPI Mode       : SLOW READ
+I (0) boot.esp32c3: SPI Flash Size : 2MB
+I (0) boot: Enabling RNG early entropy source...
+I (1) boot: Partition Table:
+I (1) boot: ## Label            Usage          Type ST Offset   Length
+I (1) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (1) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (1) boot:  2 factory          factory app      00 00 00010000 00177000
+I (1) boot: End of partition table
+I (1) esp_image: segment 0: paddr=00010020 vaddr=3c0a0020 size=18c04h (101380) map
+I (10) esp_image: segment 1: paddr=00028c2c vaddr=3fc93a00 size=035b0h ( 13744) load
+I (12) esp_image: segment 2: paddr=0002c1e4 vaddr=40380000 size=03e34h ( 15924) load
+I (14) esp_image: segment 3: paddr=00030020 vaddr=42000020 size=9abach (633772) map
+I (68) esp_image: segment 4: paddr=000cabd4 vaddr=40383e34 size=0fa88h ( 64136) load
+I (75) esp_image: segment 5: paddr=000da664 vaddr=50000000 size=0001ch (    28) load
+I (80) boot: Loaded app from partition at offset 0x10000
+I (80) boot: Disabling RNG early entropy source...
+I (81) cpu_start: Unicore app
+I (89) cpu_start: Pro cpu start user code
+I (89) cpu_start: cpu freq: 160000000 Hz
+I (89) app_init: Application information:
+I (89) app_init: Project name:     espnow_protocols_rust
+I (89) app_init: App version:      1
+I (89) app_init: Compile time:     Dec 11 2026 11:20:24
+I (89) app_init: ELF file SHA256:  78a064005...
+I (89) app_init: ESP-IDF:          v5.4.2
+I (89) efuse_init: Min chip rev:     v0.3
+I (89) efuse_init: Max chip rev:     v1.99 
+I (89) efuse_init: Chip rev:         v0.3
+I (89) heap_init: Initializing. RAM available for dynamic allocation:
+I (89) heap_init: At 3FC9B270 len 00024D90 (147 KiB): RAM
+I (89) heap_init: At 3FCC0000 len 0001C710 (113 KiB): Retention RAM
+I (90) heap_init: At 3FCDC710 len 00002950 (10 KiB): Retention RAM
+I (90) heap_init: At 5000001C len 00001FCC (7 KiB): RTCRAM
+I (90) spi_flash: detected chip: winbond
+I (90) spi_flash: flash io: dio
+W (90) eFuse: calibration efuse version does not match, set default version to 0
+I (92) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (92) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (92) main_task: Started on CPU0
+I (92) main_task: Calling app_main()
+I (92) pp: pp rom version: 9387209
+I (92) net80211: net80211 rom version: 9387209
+I (102) wifi:wifi driver task: 3fca3790, prio:23, stack:6656, core=0
+I (102) wifi:wifi firmware version: bea31f3
+I (102) wifi:wifi certification version: v7.0
+I (102) wifi:config NVS flash: enabled
+I (102) wifi:config nano formatting: disabled
+I (102) wifi:Init data frame dynamic rx buffer num: 32
+I (102) wifi:Init static rx mgmt buffer num: 5
+I (102) wifi:Init management short buffer num: 32
+I (102) wifi:Init dynamic tx buffer num: 32
+I (102) wifi:Init static tx FG buffer num: 2
+I (102) wifi:Init static rx buffer size: 1600
+I (102) wifi:Init static rx buffer num: 10
+I (102) wifi:Init dynamic rx buffer num: 32
+I (102) wifi_init: rx ba win: 6
+I (102) wifi_init: accept mbox: 6
+I (102) wifi_init: tcpip mbox: 32
+I (102) wifi_init: udp mbox: 6
+I (102) wifi_init: tcp mbox: 6
+I (102) wifi_init: tcp tx win: 5760
+I (102) wifi_init: tcp rx win: 5760
+I (102) wifi_init: tcp mss: 1440
+I (102) wifi_init: WiFi IRAM OP enabled
+I (102) wifi_init: WiFi RX IRAM OP enabled
+I (102) phy_init: phy_version 1201,bae5dd99,Mar  3 2025,15:36:21
+W (102) phy_init: failed to load RF calibration data (0x1102), falling back to full calibration
+I (112) phy_init: Saving new calibration data due to checksum failure or outdated calibration data, mode(2)
+I (112) wifi:mode : sta (02:00:00:00:00:03)
+I (112) wifi:enable tsf
+I (112) wisim: this board is NID 'C' (MAC 02:00:00:00:00:03)
+I (112) ESPNOW: espnow [version: 2.0] init
+I (112) main_task: Returned from app_main()
+[t=  1.043s] [C] AESOP broadcast len=12
+[t=  1.044s] [C] accepted version 1 from A

@@ -21,12 +21,21 @@ def experiment(args):
     digest = FLASH
     args.profile = "esp-idf-sample"
     args.revision = None
+    nodes = hello.NODES
     if args.firmware_manifest:
         manifest = json.loads(args.firmware_manifest.read_text())
-        if (manifest["profile"], manifest["revision"], manifest["nodes"]) != (hello.PROFILE, hello.REVISION, hello.NODES):
+        profiles = {f"rust-{slug}-v1": table for slug,table in hello.PROTOCOL_NODES.items()}
+        nodes = profiles.get(manifest["profile"])
+        if not nodes or manifest["revision"] != hello.REVISION or manifest["nodes"] != nodes:
             raise ValueError("unsupported firmware profile")
         args.profile, args.revision, digest = manifest["profile"], manifest["revision"], manifest["sha256"]
-    addresses = [bytes.fromhex(mac.replace(":", "")) for mac in hello.NODES.values()]
+    addresses = [bytes.fromhex(mac.replace(":", "")) for mac in nodes.values()]
+    count = len(nodes)
+    coap = args.profile == "rust-coap-confirmable-v1"
+    if args.disable_b_to_c and count != 3: raise ValueError("B-C link requires three nodes")
+    if args.drop_first_coap_ack and not coap: raise ValueError("CoAP ACK fault requires CoAP")
+    offsets = [(count-1-i if coap else i)*args.stagger_us for i in range(count)]
+    args.boot_offsets_us = offsets
     args.flash_sha256 = digest
     for path, digest in [(args.lib,QEMU),(args.flash,digest)]:
         if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
@@ -47,12 +56,15 @@ def experiment(args):
             return p
         opts={"good":[],"first":["--lose-first-ack"],"all":["--lose-ack"]}[args.fault]
         radio=launch([args.radio,"--live","--one-attempt",*opts],stdin=-1,stdout=-1,text=True)
-        radio.stdin.write(f"41 2 0\n0 {200 if args.disable_a_to_b else 65}\n65 0\n")
+        matrix = [[0 if i==j else 65 if abs(i-j)==1 else 200 for j in range(count)] for i in range(count)]
+        if args.disable_a_to_b: matrix[0][1] = 200
+        if args.disable_b_to_c: matrix[1][2] = 200
+        radio.stdin.write(f"41 {count} 0\n" + "".join(" ".join(map(str,row))+"\n" for row in matrix))
         radio.stdin.flush()
         if not radio.stdout.readline().startswith("time_us") or radio.stdout.readline()!="READY\n":
             raise RuntimeError("radio handshake")
         guests=[]; pipes=[]
-        for node in range(2):
+        for node in range(count):
             parent,child=socket.socketpair()
             stack.callback(parent.close)
             efuse=bytearray(1024)
@@ -80,11 +92,12 @@ def experiment(args):
         # Duplicate each file descriptor for commands on the same full-duplex socket.
         for p in pipes:
             writes.append(stack.enter_context(os.fdopen(os.dup(p.fileno()),"w",buffering=1)))
-        serial=0; requests={}; failed=[None,None]; last_admit=[None,None]; delivered={}
+        serial=0; requests={}; failed=[None]*count; last_admit=[None]*count; delivered={}
+        dropped_ack = False
         for t in range(0,args.seconds*1000000+1,args.tick_us):
             batch=[]
             for node,pipe in enumerate(pipes):
-                offset=node*args.stagger_us
+                offset=offsets[node]
                 if t<offset: continue
                 for line in pipe:
                     fields=line.split()
@@ -102,7 +115,7 @@ def experiment(args):
                         if dest!=b"\xff"*6 and dest not in addresses: raise ValueError(dest)
                         # This IDF profile puts a four-byte FCS slot in TX DMA.
                         # ns-3 and adapter.c each supply the FCS at their own boundary.
-                        air_frame = hello.without_fcs_slot(frame) if args.profile==hello.PROFILE else frame
+                        air_frame = hello.without_fcs_slot(frame) if args.firmware_manifest else frame
                         batch.append((ns,node,local,air_frame,dest))
                         event(kind="descriptor",node=node,descriptor_id=local,ns=ns,desc=fields[3],buf=fields[4],
                               channel=int(fields[5]),mpdu=frame.hex())
@@ -124,6 +137,11 @@ def experiment(args):
                             event(kind="duplicate_filtered",node=node,key=key,src=src)
                         else:
                             delivered[src,node]=original
+                            if (args.drop_first_coap_ack and not dropped_ack and src==1 and node==0
+                                    and frame[39:] == bytes.fromhex("d1020700")):
+                                event(kind="coap_ack_withheld",node=node,src=src,key=key)
+                                dropped_ack = True
+                                continue
                             raw=bytearray(frame)
                             if retry: raw[1]|=8
                             writes[node].write(f"RX {raw.hex()}\n")
@@ -147,7 +165,7 @@ def experiment(args):
             radio.stdin.flush()
             last=t+args.tick_us>args.seconds*1000000
             for node,w in enumerate(writes):
-                if last or t>=node*args.stagger_us: w.write("END\n" if last else "GO\n")
+                if last or t>=offsets[node]: w.write("END\n" if last else "GO\n")
         if any(p.wait(timeout=10) for p in guests): raise RuntimeError("guest failed")
         radio.stdin.close()
         if radio.wait(timeout=10): raise RuntimeError("radio failed")
@@ -158,6 +176,8 @@ if __name__=="__main__":
     for arg in ["boot","lib","rom","flash","radio","out"]:
         p.add_argument("--"+arg,type=lambda s:Path(s).resolve(),required=True)
     p.add_argument("--firmware-manifest", type=Path)
+    p.add_argument("--drop-first-coap-ack", action="store_true")
+    p.add_argument("--disable-b-to-c", action="store_true")
     p.add_argument("--disable-a-to-b", action="store_true")
     p.add_argument("--fault",choices=["good","first","all"],default="good")
     p.add_argument("--stagger-us",type=int,default=20000)
