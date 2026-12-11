@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>AESOP · Wireless laboratory</title
+  ><link rel="stylesheet" href="style.css" />
+  <header>
+    <b>◈ &nbsp; AESOP</b><span>Wireless laboratory</span
+    ><button id="load">Open YAML</button
+    ><input hidden id="file" type="file" /><button id="save">Save YAML</button
+    ><button id="history">Run history</button>
+  </header>
+  <main>
+    <div class="bar">
+      <h1 id="heading">New experiment</h1>
+      <button id="design" hidden>Back to design</button
+      ><button class="primary" id="run">▶ &nbsp; Run experiment</button>
+    </div>
+    <div id="notice" role="status"></div>
+    <div id="editor">
+      <aside>
+        <h2>Experiment</h2>
+        <label
+          >Source<select id="source">
+            <option>Radio traffic</option>
+            <option>espnow-protocols-rust</option>
+          </select></label
+        >
+        <label>Protocol<select id="protocol"></select></label
+        ><label>Execution<select id="engine"></select></label>
+        <div id="fields"></div>
+        <div id="layout">
+          <h2>Placement</h2>
+          <div id="generator"></div>
+        </div>
+      </aside>
+      <section>
+        <div class="bar">
+          <h2 id="scene">Node placement</h2>
+          <button id="add" draggable="true">＋ ESP32-C3</button>
+        </div>
+        <div id="map"></div>
+        <div id="coords"></div>
+      </section>
+      <aside id="inspector"></aside>
+    </div>
+    <section id="results" hidden>
+      <div id="exports"></div>
+      <div id="summary"></div>
+      <h2 id="chartTitle"></h2>
+      <div id="chart"></div>
+      <div class="bar">
+        <h2>Event log</h2>
+        <input
+          id="search"
+          placeholder="Filter by node or event"
+          aria-label="Filter event log"
+        /><button id="clear" hidden></button><button id="prev">Previous</button
+        ><button id="next">Next</button>
+      </div>
+      <div id="log"></div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</html>

@@ -26,3 +26,5 @@ See the [project TODO list](TODO.md) for planned investigations.
 Copyright (c) 2026 Bhaskar Krishnamachari, ANRG USC.
 
 [BSD-3-Clause](LICENSE) covers the independently authored tools, documentation, and fixtures. [GPL-2.0-only](LICENSES/GPL-2.0-only.txt) covers the ns-3 backend and the QEMU/PICSimLab integration files identified in [the provenance notes](radio-poc/LICENSE-NOTES.md). The emulator, firmware, and ns-3 SDK are obtained separately under their upstream terms.
+
+Launch the [AESOP Workbench](workbench/README.md) for interactive placement, headless YAML experiments and log export.

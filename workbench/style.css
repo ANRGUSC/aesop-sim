@@ -1,0 +1,281 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #eff3f1;
+  color: #193735;
+  font: 14px system-ui;
+}
+header,
+.bar,
+#exports,
+#coords,
+#summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  background: #123736;
+  color: white;
+  padding: 15px 3%;
+}
+header b {
+  letter-spacing: 3px;
+  font-size: 19px;
+}
+header span,
+h1,
+h2 {
+  margin-right: auto;
+}
+header span {
+  color: #c3dad4;
+}
+main {
+  max-width: 1680px;
+  margin: auto;
+  padding: 1% 3%;
+}
+h1 {
+  font-size: 26px;
+  letter-spacing: -1px;
+}
+h2 {
+  font-size: 16px;
+  margin-top: 12px;
+}
+button,
+a,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  background: white;
+  padding: 9px 11px;
+  border: 1px solid #d2ddda;
+  border-radius: 7px;
+  max-width: 100%;
+}
+button,
+a {
+  cursor: pointer;
+  font-weight: 550;
+  text-decoration: none;
+}
+button:hover,
+a:hover {
+  border-color: #129e87;
+}
+button:disabled {
+  opacity: 0.5;
+}
+header button {
+  color: white;
+  background: #254644;
+  border-color: #50706f;
+}
+.primary {
+  background: #076957;
+  color: white;
+  padding: 12px 20px;
+}
+#editor {
+  display: grid;
+  grid-template-columns: 245px minmax(0, 1fr) 245px;
+  gap: 16px;
+}
+aside,
+section {
+  background: white;
+  border: 1px solid #dce5e0;
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+label {
+  display: block;
+  color: #4c6461;
+  font-size: 13px;
+  margin-bottom: 11px;
+}
+label input,
+select {
+  display: block;
+  margin-top: 4px;
+  color: #102e2b;
+  width: 100%;
+}
+#map {
+  position: relative;
+  background-color: #f6faf7;
+  background-image: radial-gradient(#bdd1ca 1px, transparent 1px);
+  background-size: 5% 8.333%;
+  aspect-ratio: 5/3;
+  border: 1px solid #d3e3db;
+  border-radius: 10px;
+  margin: 25px 0 32px;
+  touch-action: none;
+}
+#map:before {
+  content: "50 × 30 m";
+  position: absolute;
+  bottom: 6px;
+  left: 8px;
+  color: #557766;
+  font-size: 12px;
+}
+.board {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  width: 32px;
+  height: 52px;
+  border: 3px dotted #c1ae70;
+  background: #164c45;
+  box-shadow: 0 2px 6px #16332440;
+  cursor: grab;
+}
+.board:before {
+  content: "▥";
+  background: #c3cacc;
+  display: block;
+  width: 21px;
+  margin: auto;
+  color: #455;
+  border-top: 6px solid #262828;
+}
+.board:after {
+  content: "";
+  display: block;
+  width: 13px;
+  height: 6px;
+  background: silver;
+  margin: 5px auto -6px;
+}
+.board span {
+  position: absolute;
+  top: 53px;
+  left: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #204842;
+  color: white;
+}
+.selected {
+  outline: 3px solid #e9a337;
+  z-index: 2;
+}
+#coords label {
+  width: 85px;
+}
+.hint,
+#notice {
+  line-height: 1.55;
+  color: #526b63;
+}
+#notice {
+  margin-bottom: 12px;
+  color: #974321;
+}
+#summary {
+  padding: 18px 0;
+}
+#summary div {
+  background: #edf6f2;
+  padding: 12px;
+  border-radius: 8px;
+}
+strong {
+  font-size: 20px;
+  display: block;
+}
+.track {
+  height: 12px;
+  background: #e7efec;
+  flex: 1;
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: #12816e;
+}
+#chart button {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  border: none;
+}
+#log div {
+  display: grid;
+  grid-template-columns: 100px 30px 125px 1fr;
+  gap: 5px;
+  border-top: 1px solid #e6ece9;
+  padding: 8px;
+  font: 13px monospace;
+  overflow-wrap: anywhere;
+}
+#exports {
+  margin: 8px 0;
+}
+#layout button {
+  margin-right: 4px;
+}
+#map.empty:before {
+  content: "";
+}
+#map.empty {
+  padding: 24px;
+  background: white;
+}
+@media (max-width: 1000px) {
+  #editor {
+    grid-template-columns: 220px 1fr;
+  }
+  #inspector {
+    grid-column: 1/-1;
+  }
+  #inspector label {
+    display: inline-block;
+    width: 180px;
+    margin-right: 14px;
+  }
+}
+@media (max-width: 680px) {
+  #editor {
+    display: block;
+  }
+  aside,
+  section {
+    margin-bottom: 12px;
+  }
+  #log div {
+    grid-template-columns: 70px 15px 1fr;
+  }
+  #log div span:last-child {
+    grid-column: 1/-1;
+  }
+  header span {
+    display: none;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+.lane {
+  display: flex;
+  align-items: end;
+  gap: 2px;
+  margin: 5px;
+}
+.lane b {
+  width: 24px;
+}
+.lane i {
+  flex: 1;
+  background: #33788d;
+}
