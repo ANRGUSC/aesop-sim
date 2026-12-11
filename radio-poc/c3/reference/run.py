@@ -12,6 +12,9 @@ import subprocess
 from contextlib import ExitStack
 
 import hello
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from placement import placement_header
 
 QEMU = "1c80b80943931aa9b30708a3a8b0c8404fc3002bc7d0c1bac07dd15ee9fef7b2"
 FLASH = "616f891d05fa53a0d5eaa290083e7df313d81e81dbed360e80f2711491b93dbe"
@@ -55,11 +58,22 @@ def experiment(args):
             stack.callback(stop)
             return p
         opts={"good":[],"first":["--lose-first-ack"],"all":["--lose-ack"]}[args.fault]
-        radio=launch([args.radio,"--live","--one-attempt",*opts],stdin=-1,stdout=-1,text=True)
-        matrix = [[0 if i==j else 65 if abs(i-j)==1 else 200 for j in range(count)] for i in range(count)]
-        if args.disable_a_to_b: matrix[0][1] = 200
-        if args.disable_b_to_c: matrix[1][2] = 200
-        radio.stdin.write(f"41 {count} 0\n" + "".join(" ".join(map(str,row))+"\n" for row in matrix))
+        if args.placement:
+            import yaml
+            if args.disable_a_to_b or args.disable_b_to_c:
+                raise ValueError("directed cut flags require matrix mode")
+            scenario = yaml.safe_load(args.placement.read_text())["scenario"]
+            header = placement_header(scenario, list(nodes), 0)
+            (args.out / "radio-input.txt").write_text(header)
+            (args.out / "placement.yaml").write_text(args.placement.read_text())
+            opts.insert(0, "--placement")
+        else:
+            matrix = [[0 if i==j else 65 if abs(i-j)==1 else 200 for j in range(count)] for i in range(count)]
+            if args.disable_a_to_b: matrix[0][1] = 200
+            if args.disable_b_to_c: matrix[1][2] = 200
+            header = f"41 {count} 0\n" + "".join(" ".join(map(str,row))+"\n" for row in matrix)
+        radio=launch([args.radio,"--live",*opts,"--one-attempt"],stdin=-1,stdout=-1,text=True)
+        radio.stdin.write(header)
         radio.stdin.flush()
         if not radio.stdout.readline().startswith("time_us") or radio.stdout.readline()!="READY\n":
             raise RuntimeError("radio handshake")
@@ -175,6 +189,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     for arg in ["boot","lib","rom","flash","radio","out"]:
         p.add_argument("--"+arg,type=lambda s:Path(s).resolve(),required=True)
+    p.add_argument("--placement", type=Path)
     p.add_argument("--firmware-manifest", type=Path)
     p.add_argument("--drop-first-coap-ack", action="store_true")
     p.add_argument("--disable-b-to-c", action="store_true")
