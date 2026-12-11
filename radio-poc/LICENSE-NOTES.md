@@ -4,7 +4,7 @@ Copyright (c) 2026 Bhaskar Krishnamachari, ANRG USC.
 
 ## Source licenses
 
-[GPL-2.0-only](../LICENSES/GPL-2.0-only.txt) applies to the project contributions in `radio.cc`, `c3/boot.c`, `c3/guests.py`, `c3/medium.py`, and `c3/reference/adapter.c`. The first links directly against the ns-3 Wi-Fi library. The other four reproduce interfaces specific to the pinned PICSimLab/QEMU runtime. Upstream code retains its original terms and copyright notices.
+[GPL-2.0-only](../LICENSES/GPL-2.0-only.txt) applies to the project contributions in `radio.cc`, `placement.h`, `c3/boot.c`, `c3/guests.py`, `c3/medium.py`, and `c3/reference/adapter.c`. The radio and placement model use ns-3 classes and link against ns-3 libraries. The other four reproduce interfaces specific to the pinned PICSimLab/QEMU runtime. Upstream code retains its original terms and copyright notices.
 
 [BSD-3-Clause](../LICENSE) applies to the other original material, including the build and scenario tools, reference coordinator and checker, tests, experiment fixtures, and documentation. Recorded traces contain simulator observations from the pinned sample and identify the upstream components that produced them.
 

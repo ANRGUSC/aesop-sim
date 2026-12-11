@@ -104,6 +104,8 @@ int main(int argc,char** argv){
         auto model = CreateObject<PlacementLoss>();
         model->stepUs = std::llround(stepMs * 1000);
         model->sigma = sigma;
+        // Stationary Gaussian AR(1) with exponential correlation on the time grid.
+        // The innovation variance keeps Var(fading) equal to sigma squared.
         model->rho = std::exp(-model->stepUs / (1000.0 * tauMs));
         model->innovation = sigma * std::sqrt(1 - model->rho * model->rho);
         for (unsigned i = 0; i < n; ++i) {
@@ -113,6 +115,8 @@ int main(int argc,char** argv){
             a->SetPosition(p);
             for (unsigned j = 0; j < i; ++j) {
                 auto b = nodes.Get(j)->GetObject<MobilityModel>();
+                // ITU-R P.1238-12, Annex 1, Sec. 3.1, Eq. (1), with a 1 m AESOP clamp.
+                // reference already includes the fitted frequency term (placement.py).
                 double d = std::max(1.0, a->GetDistanceFrom(b));
                 model->Add(a, b, 20000 + 2 * (26 * i + j),
                            reference + 10 * exponent * std::log10(d), shadow);
@@ -127,13 +131,21 @@ int main(int argc,char** argv){
         }
         loss = matrix;
     }
+    // ns-3.44 evaluates CalcRxPower per transmission and receiving PHY.
+    // https://github.com/nsnam/ns-3-dev-git/blob/ns-3.44/src/wifi/model/yans-wifi-channel.cc
     auto channel=CreateObject<YansWifiChannel>(); channel->SetPropagationLossModel(loss);
     channel->SetPropagationDelayModel(CreateObject<ConstantSpeedPropagationDelayModel>());
     YansWifiPhyHelper phy; phy.SetChannel(channel);
     phy.Set("TxPowerStart",DoubleValue(txPower)); phy.Set("TxPowerEnd",DoubleValue(txPower));
+    // MinimumRssi is one of the ns-3.44 preamble checks.
+    // https://github.com/nsnam/ns-3-dev-git/blob/ns-3.44/src/wifi/model/threshold-preamble-detection-model.cc
     if (placement)
         phy.SetPreambleDetectionModel("ns3::ThresholdPreambleDetectionModel",
                                       "MinimumRssi", DoubleValue(preamble));
+    // ESP-IDF v5.2 documents the default ESP-NOW rate in Frame Format.
+    // https://docs.espressif.com/projects/esp-idf/en/v5.2/esp32c3/api-reference/network/esp_now.html#frame-format
+    // ns-3.44 defaults this DSSS configuration to channel 1.
+    // https://github.com/nsnam/ns-3-dev-git/blob/ns-3.44/src/wifi/model/wifi-phy-operating-channel.cc
     WifiHelper wifi; wifi.SetStandard(WIFI_STANDARD_80211b);
     wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager","DataMode",StringValue("DsssRate1Mbps"),
                                  "ControlMode",StringValue("DsssRate1Mbps"),"NonUnicastMode",StringValue("DsssRate1Mbps"));
