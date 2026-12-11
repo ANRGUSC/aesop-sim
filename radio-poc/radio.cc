@@ -12,6 +12,7 @@
 #include <iomanip>
 #include "ns3/flow-id-tag.h"
 using namespace ns3;
+#include "placement.h"
 using Bytes = std::vector<uint8_t>;
 static std::vector<Mac48Address> addresses;
 static int RequestId(Ptr<const Packet> p) {
@@ -91,15 +92,48 @@ int main(int argc,char** argv){
     RngSeedManager::SetSeed(seed);
     NodeContainer nodes; nodes.Create(n);
     MobilityHelper mobility; mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel"); mobility.Install(nodes);
-    auto loss=CreateObject<MatrixPropagationLossModel>(); loss->SetDefaultLoss(200);
-    for(unsigned i=0;i<n;i++) for(unsigned j=0;j<n;j++) {
-        double db; if(!(std::cin>>db)) return 2;
-        if(i!=j) loss->SetLoss(nodes.Get(i)->GetObject<MobilityModel>(),nodes.Get(j)->GetObject<MobilityModel>(),db,false);
+    int firstOption = live ? 2 : 1;
+    bool placement = argc > firstOption && std::string(argv[firstOption]) == "--placement";
+    double txPower = 16, preamble = -82;
+    Ptr<PropagationLossModel> loss;
+    if (placement) {
+        ++firstOption;
+        double exponent, reference, shadow, sigma, tauMs, stepMs;
+        if (!(std::cin >> txPower >> exponent >> reference >> shadow >> sigma >> tauMs >> stepMs >> preamble)
+            || tauMs <= 0 || stepMs < 0.001 || shadow < 0 || sigma < 0) return 2;
+        auto model = CreateObject<PlacementLoss>();
+        model->stepUs = std::llround(stepMs * 1000);
+        model->sigma = sigma;
+        model->rho = std::exp(-model->stepUs / (1000.0 * tauMs));
+        model->innovation = sigma * std::sqrt(1 - model->rho * model->rho);
+        for (unsigned i = 0; i < n; ++i) {
+            Vector p;
+            if (!(std::cin >> p.x >> p.y >> p.z)) return 2;
+            auto a = nodes.Get(i)->GetObject<MobilityModel>();
+            a->SetPosition(p);
+            for (unsigned j = 0; j < i; ++j) {
+                auto b = nodes.Get(j)->GetObject<MobilityModel>();
+                double d = std::max(1.0, a->GetDistanceFrom(b));
+                model->Add(a, b, 20000 + 2 * (26 * i + j),
+                           reference + 10 * exponent * std::log10(d), shadow);
+            }
+        }
+        loss = model;
+    } else {
+        auto matrix = CreateObject<MatrixPropagationLossModel>();
+        for(unsigned i=0;i<n;i++) for(unsigned j=0;j<n;j++) {
+            double db; if(!(std::cin>>db)) return 2;
+            if(i!=j) matrix->SetLoss(nodes.Get(i)->GetObject<MobilityModel>(),nodes.Get(j)->GetObject<MobilityModel>(),db,false);
+        }
+        loss = matrix;
     }
     auto channel=CreateObject<YansWifiChannel>(); channel->SetPropagationLossModel(loss);
     channel->SetPropagationDelayModel(CreateObject<ConstantSpeedPropagationDelayModel>());
     YansWifiPhyHelper phy; phy.SetChannel(channel);
-    phy.Set("TxPowerStart",DoubleValue(16)); phy.Set("TxPowerEnd",DoubleValue(16));
+    phy.Set("TxPowerStart",DoubleValue(txPower)); phy.Set("TxPowerEnd",DoubleValue(txPower));
+    if (placement)
+        phy.SetPreambleDetectionModel("ns3::ThresholdPreambleDetectionModel",
+                                      "MinimumRssi", DoubleValue(preamble));
     WifiHelper wifi; wifi.SetStandard(WIFI_STANDARD_80211b);
     wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager","DataMode",StringValue("DsssRate1Mbps"),
                                  "ControlMode",StringValue("DsssRate1Mbps"),"NonUnicastMode",StringValue("DsssRate1Mbps"));
@@ -109,7 +143,7 @@ int main(int argc,char** argv){
     std::vector<Ptr<RadioMac>> macs;
     for(unsigned i=0;i<n;i++) {
         auto dev=DynamicCast<WifiNetDevice>(devices.Get(i)); auto m=DynamicCast<RadioMac>(dev->GetMac());
-        for (int j=2; live && j<argc; j++) {
+        for (int j=firstOption; live && j<argc; j++) {
             const std::string option(argv[j]);
             if (option=="--one-attempt") m->SetFrameRetryLimit(1);
             else if (option=="--lose-ack" || option=="--lose-first-ack")

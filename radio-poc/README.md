@@ -27,3 +27,5 @@ For the one-way unicast fixture the forward path stays good and the reverse path
 ## Model scope
 
 The host-only scenarios use co-located nodes and a directed loss matrix to control attenuation. Their YAML schema defines traffic streams and link loss. The counts above characterize the simulation fixtures and have yet to be calibrated against physical boards. The [C3 reference experiment](c3/reference/README.md) adds guest DMA, descriptor completion, send callbacks, and synchronized virtual time.
+
+For coordinate-based C3 experiments, see the [placement example and RF parameter sources](RF-PROFILE.md).

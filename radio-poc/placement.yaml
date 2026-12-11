@@ -1,0 +1,12 @@
+nodes: [A, B]
+stop_us: 2000000
+streams:
+  - {from: A, to: broadcast, start_us: 10000, period_us: 10000, count: 190, bytes: 160}
+scenario:
+  network:
+    nodes:
+      - {id: A, position: {x: 0, y: 0}}
+      - {id: B, position: {x: 20, y: 0}}
+  config:
+    seed: 41
+    rf: {tx_power_dBm: 15}
