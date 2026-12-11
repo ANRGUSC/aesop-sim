@@ -7,6 +7,7 @@ AESOP simulates ESP-NOW action frames with an ns-3 Wi-Fi radio model. This initi
 | Experiment | What it covers |
 | --- | --- |
 | [Packet-level radio](radio-poc/README.md) | Start here for the Linux build, unit tests, and YAML scenarios for hidden terminals, broadcasts, and lost ACKs. Runs without guest firmware. |
+| [Rust Hello firmware](radio-poc/c3/reference/HELLO.md) | Build the Rust Hello demo and check its timer, broadcast, and application reception on connected and isolated guests. |
 | [ESP32-C3 reference experiment](radio-poc/c3/reference/README.md) | Runs two guests on a shared simulated clock and checks descriptor retries, ACK loss, duplicate delivery, and firmware send callbacks. |
 | [Wall-clock ESP32-C3 experiment](radio-poc/c3/README.md) | Earlier two-guest bridge retained for comparison. Includes instructions for obtaining the pinned emulator and sample firmware. |
 
