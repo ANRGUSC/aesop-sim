@@ -375,6 +375,7 @@ function replayEvents(c, records) {
       } else id = keys.get(d.key);
       r.frame = d.mpdu;
     } else {
+      if (c.engine === "ns3") id = r.detail.match(/Request \d+$/)?.[0];
       const dest = r.detail.match(/to: NodeId\((\d+)\)/);
       r.to = dest
         ? String.fromCharCode(+dest[1])
@@ -445,7 +446,7 @@ function replayEvents(c, records) {
         : c.engine === "c3"
           ? (r.group ? "Frame " + r.group.id + " · " : "") + r.detail
           : r.detail;
-    if (r.frame && ["placed", "host"].includes(c.engine)) {
+    if (r.frame && ["ns3", "placed", "host"].includes(c.engine)) {
       const decoded = describeFrame(c.protocol, r.frame);
       if (decoded) r.info = decoded + " · " + r.info;
     }
@@ -498,6 +499,25 @@ function startReplay(c, records) {
     $("replayGuide").textContent =
       explanations[c.protocol] +
       " Green paths show actual receptions. Purple diamonds mark timers and reports. Motion is illustrative.";
+  if (c.engine === "ns3") {
+    const attempts = timed.filter((r) => r.event === "attempt");
+    const retries =
+      attempts.length - new Set(attempts.map((r) => r.group)).size;
+    const received = timed.filter((r) => r.event === "rx").length;
+    $("replayGuide").textContent =
+      explanations[c.protocol] +
+      " " +
+      attempts.length +
+      " PHY attempts including " +
+      retries +
+      " retries · " +
+      received +
+      " MAC receptions. Click a message to follow its radio events. " +
+      (attempts.length && !received
+        ? "Check for overlapping sends and weak signals. "
+        : "") +
+      "Motion is illustrative.";
+  }
   activeRange(true);
 }
 

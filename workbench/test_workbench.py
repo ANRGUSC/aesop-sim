@@ -6,6 +6,127 @@ from unittest.mock import patch
 import aesop as a
 
 
+@unittest.skipUnless(a.PLACED.is_file() and (a.RADIO / "radio").is_file(),
+                     "Build both the Rust adapter and the ns-3 radio")
+class RustWifi(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = a.Path(tmp.name)
+
+    def trial(self, c, name):
+        path = self.root / name
+        metrics = a.execute(c, path)
+        self.assertIn("rust_sha256", metrics)
+        return [json.loads(line) for line in (path / "events.jsonl").read_text().splitlines()]
+
+    def test_all_protocols(self):
+        for protocol in a.CATALOG:
+            with self.subTest(protocol=protocol):
+                c = a.sample("ns3", protocol)
+                c["seconds"] = 2
+                events = self.trial(c, protocol)
+                kinds = a.Counter(row["event"] for row in events)
+                self.assertGreater(kinds["attempt"], 0)
+                self.assertEqual(kinds["request"], kinds["broadcast"] + kinds["unicast"])
+                self.assertEqual(events, sorted(events, key=lambda row: row["ms"]))
+
+    def test_periodic_startup(self):
+        for protocol in ("g-counter", "stabilizing-ring"):
+            c = a.sample("ns3", protocol)
+            c["seconds"] = 3
+            offsets = a.startup_offsets(c)
+            self.assertEqual(len(set(offsets.values())), len(c["positions"]))
+            for seed in (1, 2, 41):
+                c["seed"] = seed
+                self.assertEqual(a.startup_offsets(c), offsets)
+                rows = self.trial(c, f"{protocol}-{seed}")
+                self.assertTrue(any(r["event"] == "rx" for r in rows))
+            c.pop("startup_ms")
+            c.pop("startup_seed")
+            rows = self.trial(c, protocol + "-legacy")
+            self.assertFalse(any(r["event"] == "rx" for r in rows))
+
+    def test_inclusive_horizon(self):
+        for protocol, end, kind, count in [
+            ("hello", 1, "broadcast", 1),
+            ("leader-election", 10, "report", 5),
+            ("consensus", 15, "report", 5),
+        ]:
+            for engine in ("placed", "ns3"):
+                c = a.sample(engine, protocol)
+                c["seconds"] = end
+                out = self.root / (protocol + engine)
+                a.execute(c, out)
+                rows = [json.loads(line) for line in (out / "events.jsonl").read_text().splitlines()]
+                self.assertTrue(all(r["ms"] <= end * 1000 for r in rows))
+                self.assertEqual(sum(r["ms"] == end * 1000 and r["event"] == kind
+                                     for r in rows), count)
+                if engine == "ns3" and protocol == "hello":
+                    self.assertEqual([r["event"] for r in rows], ["timer", "broadcast", "report", "request"])
+
+    def test_final_receive(self):
+        c = a.sample("ns3", "hello")
+        c.update(seconds=2, startup_ms=999, startup_seed=1)
+        self.assertEqual(a.startup_offsets(c)["A"], 999)
+        rows = self.trial(c, "boundary")
+        self.assertTrue(any(r["ms"] == 2000 and "got 'hi'" in r["detail"] for r in rows))
+
+    def test_collision_and_retry(self):
+        c = a.sample("ns3", "push-sum")
+        c["seconds"] = 1
+        c["startup_ms"] = 0
+        c["rf"].update(shadow_fading_sigma=0, temporal_sigma_db=0)
+        events = self.trial(c, "contention")
+        self.assertEqual(events, self.trial(c, "repeat"))
+        attempts = [r for r in events if r["event"] == "attempt"]
+        # A, B and C all transmit at the same instant. No receiver accepts
+        # a frame until a retry, even on these short, non-fading links.
+        self.assertEqual({r["node"] for r in attempts[:3]}, set("ABC"))
+        self.assertEqual(len({r["ms"] for r in attempts[:3]}), 1)
+        self.assertGreater(attempts[3]["ms"], attempts[0]["ms"])
+        received = [r for r in events if r["event"] == "rx"]
+        self.assertEqual(len(received), 3)
+        self.assertGreater(received[0]["ms"], attempts[3]["ms"])
+        self.assertEqual(sum(r["event"] == "acked" for r in events), 3)
+        self.assertGreater(next(r["ms"] for r in events if r["event"] == "report"),
+                           received[0]["ms"])
+
+    def test_simultaneous_relays_interfere_at_idle_receiver(self):
+        # Hold A and B fixed and move only C. The B-to-A path is reliable
+        # alone, but A cannot decode the overlapping equal-power forwards.
+        c = a.sample("ns3", "flooding")
+        c["seconds"] = 2
+        c["startup_ms"] = 0
+        c["rf"].update(shadow_fading_sigma=0, temporal_sigma_db=0)
+        c["positions"] = dict(A=[0, 0], B=[-10, 0], C=[10, 0],
+                              D=[-5000, 0], E=[0, 5000])
+        both = self.trial(c, "both")
+        relays = {r["node"]: r["ms"] for r in both if r["event"] == "attempt"}
+        self.assertEqual(relays["B"], relays["C"])
+        self.assertFalse(any(r["node"] == "A" and r["event"] == "rx" for r in both))
+        c["positions"]["C"] = [5000, 0]
+        alone = self.trial(c, "alone")
+        self.assertTrue(any(r["node"] == "A" and r["detail"].startswith("rx from B")
+                            for r in alone))
+
+    def test_mac_loss_changes_protocol(self):
+        c = a.sample("ns3", "coap-confirmable")
+        c["seconds"] = 1
+        c["startup_ms"] = 0
+        c["rf"].update(shadow_fading_sigma=0, temporal_sigma_db=0)
+        nearby = self.trial(c, "near")
+        self.assertTrue(any("exchange 7 complete" in r["detail"] for r in nearby))
+        c["positions"]["B"] = [-5000, 0]
+        far = self.trial(c, "far")
+        kinds = a.Counter(row["event"] for row in far)
+        self.assertEqual(kinds["rx"], 0)
+        self.assertEqual(kinds["report"], 0)
+        self.assertEqual(kinds["unicast"], 1)
+        self.assertEqual(kinds["failed"], 1)
+        self.assertGreater(kinds["attempt"], 1)
+
+
 class Workbench(unittest.TestCase):
     def test_placed_links(self):
         for protocol in a.CATALOG:

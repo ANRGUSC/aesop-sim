@@ -65,19 +65,35 @@ def launch(args, out):
                 raise subprocess.CalledProcessError(status, args)
 
 
+def ns3_ready():
+    """Exclude old simplified-only adapters after upgrading the workbench."""
+    if not (RADIO / "radio").is_file() or not PLACED.is_file():
+        return False
+    try:
+        probe = subprocess.run([PLACED, "--version"], capture_output=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return probe.returncode == 0 and probe.stdout.strip() == b"aesop-host ns3-v2"
+
+
 def sample(engine, protocol):
     config = dict(schema=1, engine=engine, protocol=protocol)
     if engine == "host":
         return config
-    if engine == "placed":
+    if engine in ("placed", "ns3"):
         ids = ROLES.get(protocol, "ABCDE")
         points = [[5 + i * 10, 15] for i in range(len(ids))]
         if len(ids) <= 4 or protocol == "spray-and-wait":
             points = [[15, 8], [23, 16], [15, 16], [23, 8], [32, 8]]
         if protocol == "two-phase-commit":
             points = [[12, 15], [22, 15], [32, 15], [22, 25]]
-        config.update(seconds=16, seed=41, delay_ms=10, reliable_m=12, cutoff_m=18,
-                      positions=dict(zip(ids, points)))
+        config.update(seconds=16, seed=41, positions=dict(zip(ids, points)))
+        if engine == "ns3":
+            # Only the periodic, synchronized broadcasters require staggering.
+            window = 20 if protocol in ("g-counter", "stabilizing-ring") else 0
+            config.update(rf=DEFAULTS.copy(), startup_ms=window, startup_seed=41)
+        else:
+            config.update(delay_ms=10, reliable_m=12, cutoff_m=18)
         if protocol in INPUTS:
             names, values, _, _ = INPUTS[protocol]
             config["inputs"] = dict(zip(names, values))
@@ -104,11 +120,15 @@ def validate(c):
     e, p = c["engine"], c["protocol"]
     if not (
         (e == "radio" and p == "broadcast")
-        or (e in ("host", "placed") and p in CATALOG)
+        or (e in ("host", "placed", "ns3") and p in CATALOG)
         or (e == "c3" and p in PILOTS)
     ):
         raise ValueError("Unsupported engine or protocol")
     template = sample(e, p)
+    if e == "ns3":
+        # Preserve the synchronized start of pre-offset YAML and bundles.
+        c.setdefault("startup_ms", 0)
+        c.setdefault("startup_seed", 41)
     if "inputs" in template:
         values = c.setdefault("inputs", template["inputs"])
         names, _, low, high = INPUTS[p]
@@ -120,7 +140,7 @@ def validate(c):
     if e == "host":
         return
     pos = c["positions"]
-    if e == "placed":
+    if e in ("placed", "ns3"):
         expected = ROLES.get(p, "ABCDE")
         if not isinstance(pos, dict) or set(pos) != set(expected):
             raise ValueError("Required node IDs: " + expected)
@@ -142,6 +162,8 @@ def validate(c):
     for k, lo, hi in [
         ("seconds", 1, 120),
         ("delay_ms", 1, 60000),
+        ("startup_ms", 0, 999),
+        ("startup_seed", 1, 4294944442),
         ("seed", 1, 4294944442),
         ("period_ms", 5, 60000),
         ("size", 4, 250),
@@ -272,6 +294,15 @@ def event_counts(engine, rows):
     return counts
 
 
+def startup_offsets(c):
+    """Shuffle evenly spaced slots so the radio seed cannot change boot order."""
+    import random
+    ids = list(c["positions"])
+    slots = [i * c["startup_ms"] // (len(ids) - 1) for i in range(len(ids))]
+    random.Random(c["startup_seed"]).shuffle(slots)
+    return dict(zip(ids, slots))
+
+
 def execute(c, out):
     scene = validate(c)
     out.mkdir(parents=True, exist_ok=False)
@@ -283,9 +314,24 @@ def execute(c, out):
     def emit(ms, node, kind, detail):
         rows.append(dict(ms=ms, node=node, event=kind, detail=detail))
 
-    if e in ("host", "placed"):
+    if e in ("placed", "ns3"):
+        values = ",".join(str(c.get("inputs", {}).get(k, 0)) for k in c["positions"])
+    if e == "ns3":
+        if not ns3_ready():
+            raise ValueError("Build radio-poc/radio and rebuild the adapter with build_host.py")
+        header = out / "placement.txt"
+        header.write_text(placement_header(scene, list(c["positions"]), c["seconds"] * 1000000))
+        offsets = startup_offsets(c)
+        (out / "startup.json").write_text(json.dumps(offsets))
+        launch([PLACED, "--ns3", p, "".join(c["positions"]), values,
+                str(c["seconds"] * 1000), RADIO / "radio", header,
+                ",".join(map(str, offsets.values()))], out)
+        with (out / "stdout.log").open() as trace:
+            for line in trace:
+                us, node, kind, detail = line.rstrip("\n").split("\t", 3)
+                emit(int(us) / 1000, node, kind, detail)
+    elif e in ("host", "placed"):
         if e == "placed":
-            values = ",".join(str(c.get("inputs", {}).get(k, 0)) for k in c["positions"])
             launch([PLACED, p, "".join(c["positions"]), str(c["seed"]),
                     str(c["seconds"] * 1000), str(c["delay_ms"]), values, *scene], out)
         else:
@@ -396,6 +442,8 @@ def execute(c, out):
         wall_s=round(time.monotonic() - start, 3),
         binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
     )
+    if e == "ns3":
+        summary["rust_sha256"] = hashlib.sha256(PLACED.read_bytes()).hexdigest()
     (out / "metrics.json").write_text(json.dumps(summary, indent=2))
     archive = Path(str(out) + ".bundle.zip")
     files = {f.relative_to(out).as_posix(): f for f in out.rglob("*") if f.is_file()}
@@ -455,8 +503,9 @@ class Handler(BaseHTTPRequestHandler):
                     IMAGES / (protocol + ".json"), RADIO / "radio",
                 )) and (QEMU / "fw").is_dir()
             ]
-            return self.send(dict(host=CATALOG, c3=list(PILOTS), radio=["broadcast"],
+            return self.send(dict(host=CATALOG, ns3=CATALOG, c3=list(PILOTS), radio=["broadcast"],
                                   firmware=firmware, host_ready=HOST.is_file(),
+                                  ns3_ready=ns3_ready(),
                                   placed_ready=PLACED.is_file(), radio_ready=(RADIO / 'radio').is_file()))
         if self.path == "/history":
             return self.send(
@@ -617,7 +666,7 @@ if __name__ == "__main__":
     elif args.action == "import":
         print(import_bundle(args.input))
     elif args.action == "catalog":
-        print(json.dumps(dict(host=CATALOG, placed=CATALOG, c3=list(PILOTS), radio=["broadcast"])))
+        print(json.dumps(dict(host=CATALOG, placed=CATALOG, ns3=CATALOG, c3=list(PILOTS), radio=["broadcast"])))
     elif args.action == "sample":
         print(yaml.safe_dump(sample(*args.input.split("/")), sort_keys=False))
     else:
