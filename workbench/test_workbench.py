@@ -30,7 +30,11 @@ class Workbench(unittest.TestCase):
                 with self.subTest(protocol=protocol):
                     c = a.sample("placed", protocol)
                     out = a.Path(folder) / protocol
-                    self.assertGreater(a.execute(c, out)["counts"]["rx"], 0)
+                    summary = a.execute(c, out)
+                    self.assertGreater(summary["counts"]["rx"], 0)
+                    self.assertGreater(sum(summary["chart"]["values"].values()), 0)
+                    with zipfile.ZipFile(out.with_suffix(".bundle.zip")) as z:
+                        a.check_bundle(z)
                     c["positions"] = {k: [100*i, 0] for i, k in enumerate(c["positions"])}
                     isolated = a.execute(c, out.with_suffix(".isolated"))
                     self.assertEqual(isolated["counts"]["rx"], 0)
@@ -97,6 +101,61 @@ class Workbench(unittest.TestCase):
                     time.sleep(0.01)
                 else:
                     self.fail("Timed-out engine left a running child")
+
+    @unittest.skipUnless(a.PLACED.is_file(), "Build the Rust adapter first")
+    def test_push_sum_uses_all_inputs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for value, expected in [(6, 4), (96, 34)]:
+                c = a.sample("placed", "push-sum")
+                c["inputs"]["C"] = value
+                out = a.Path(folder) / str(value)
+                a.execute(c, out)
+                latest = {}
+                for line in (out / "events.jsonl").read_text().splitlines():
+                    row = json.loads(line)
+                    if row["event"] == "report":
+                        mass, weight = row["detail"].split(", ")
+                        latest[row["node"]] = int(mass.split()[1]) / int(weight.split()[1])
+                self.assertEqual(latest, dict.fromkeys("ABC", expected))
+
+    def test_bundle_integrity(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(a, "RUNS", a.Path(folder) / "runs"):
+            out = a.Path(folder) / "radio"
+            a.execute(a.sample("radio", "broadcast"), out)
+            source = out.with_suffix(".bundle.zip")
+            a.import_bundle(source)
+            with zipfile.ZipFile(source) as archive:
+                files = {k: archive.read(k) for k in archive.namelist()}
+            copy = out.with_suffix(".copy.zip")
+
+            def write(entries):
+                with zipfile.ZipFile(copy, "w") as archive:
+                    for name, data in entries.items():
+                        archive.writestr(name, data)
+
+            write({**files, "radio.csv": b"changed"})
+            with self.assertRaisesRegex(ValueError, "Checksum"):
+                a.import_bundle(copy)
+            metrics = json.loads(files["metrics.json"])
+            metrics["chart"]["values"]["A"] = 999
+            changed = json.dumps(metrics).encode()
+            manifest = json.loads(files["manifest.json"])
+            manifest["sha256"]["metrics.json"] = a.hashlib.sha256(changed).hexdigest()
+            write({**files, "metrics.json": changed, "manifest.json": json.dumps(manifest)})
+            with self.assertRaisesRegex(ValueError, "Chart"):
+                a.import_bundle(copy)
+            del files["manifest.json"]
+            metrics.pop("chart")
+            files["metrics.json"] = json.dumps(metrics).encode()
+            write(files)
+            a.import_bundle(copy)
+            before = set(a.RUNS.iterdir())
+            for key, data in [("events.jsonl", b""), ("events.csv", b""),
+                              ("metrics.json", b'{"counts": {}}')]:
+                write({**files, key: data})
+                with self.assertRaises(ValueError):
+                    a.import_bundle(copy)
+                self.assertEqual(set(a.RUNS.iterdir()), before)
 
     def test_shapes(self):
         for p in a.CATALOG:

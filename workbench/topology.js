@@ -411,7 +411,7 @@ function replayEvents(c, records) {
   timed.forEach((r, i) => {
     r.i = i;
     r.group?.events.push(r);
-    if (r.event === "rx") r.from = r.group?.sender;
+    if (r.event === "rx") r.from ??= r.group?.sender;
     r.kind =
       r.from || ["rx", "acked"].includes(r.event)
         ? "receive"

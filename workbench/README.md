@@ -122,3 +122,9 @@ C3 time uses radio time, runner microseconds or descriptor/IRQ nanoseconds
 converted to ms. An unclocked radio annotation inherits the prior timestamp.
 UART lines retain the guest timestamp in text. Inspect raw/events.jsonl for
 exact causality and retry keys. Host reports depend on the CLI text format.
+
+### Push-Sum and run integrity
+
+Rebuild the editable adapter with `python build_host.py /path/to/espnow-protocols-rust` after upgrading. Editable Push-Sum uses A → B → C → A. Each node accepts its predecessor and sends one split to its successor. The pinned crate handles splitting, receipts, timers and duplicate detection. With default reliable links and 10 ms delay the final estimates for inputs 2, 4, 6 are 4. Packet loss, integer rounding and the finite horizon can affect estimates. The separate fixed upstream demo retains its original peer schedule and can exclude C's contributions.
+
+New bundles include manifest.json with SHA-256 digests of every other entry. Import checks the inventory, event schema, CSV agreement, summary counts and versioned per-node chart values before adding a history entry. Older bundles without digests receive consistency checks only. Older results without a chart display total trace records per node. These checks detect accidental inconsistency. Authenticity still depends on the source of the archive. Charts use event kinds and protocol-specific report decoders in aesop.py. Keep the pinned report format or update the decoders and tests together.

@@ -25,6 +25,10 @@ def check(page):
     page.click("#run")
     expect(page.locator("#messageData")).to_contain_text("Transfer 1")
     expect(page.locator("#seedHint")).to_be_visible()
+    paths = page.evaluate("""() => playback.timed
+        .filter(r => r.event === 'rx' && r.ms === 210)
+        .map(r => r.title).sort()""")
+    assert paths == ["A → B · rx", "B → C · rx", "C → A · rx"], paths
     page.fill("#rangeStart", "190")
     page.fill("#rangeEnd", "220")
     page.click("#applyRange")
