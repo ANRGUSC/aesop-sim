@@ -31,6 +31,7 @@ impl Frame {
 
 struct Network {
     ids: Vec<NodeId>,
+    starts: Vec<u64>,
     nodes: Vec<Box<dyn Protocol>>,
     timers: BTreeMap<u64, Vec<(usize, TimerId)>>,
     frames: Vec<Frame>,
@@ -90,11 +91,13 @@ impl Network {
         };
         assert_eq!(read(&mut rx), "time_us,node,event,request_id");
         assert_eq!(read(&mut rx), "READY");
-        for i in 0..self.ids.len() {
-            self.dispatch(0, i, Event::Start);
-        }
         let mut sent = 0;
-        for ms in 0..until {
+        for ms in 0..=until {
+            for i in 0..self.ids.len() {
+                if self.starts[i] == ms {
+                    self.dispatch(ms, i, Event::Start);
+                }
+            }
             // Prior interval's MAC receives have already been dispatched.
             // Submit simultaneous sends at the same clock, before advancing Wi-Fi.
             for (i, token) in self.timers.remove(&ms).unwrap_or_default() {
@@ -105,6 +108,21 @@ impl Network {
                 let src = self.index(frame.from);
                 let dest = frame.to.map_or(-1, |to| self.index(to) as i32);
                 writeln!(tx, "frame {src} {dest} {sent} {}", frame.body(sent)).unwrap();
+            }
+            if ms == until {
+                // Admit final requests at the horizon without advancing the PHY.
+                tx.flush().unwrap();
+                drop(tx);
+                for line in rx {
+                    let line = line.unwrap();
+                    let fields: Vec<_> = line.split(',').collect();
+                    let node = self.ids[fields[1].parse::<usize>().unwrap()];
+                    println!(
+                        "{}\t{node}\t{}\tRequest {}",
+                        fields[0], fields[2], fields[3]
+                    );
+                }
+                return;
             }
             writeln!(tx, "until {}", (ms + 1) * 1000).unwrap();
             tx.flush().unwrap();
@@ -127,7 +145,9 @@ impl Network {
                         "{us}\t{node}\trx\trx from {} {:02x?} · Request {key}",
                         frame.from, frame.bytes
                     );
-                    deliveries.push((index, key));
+                    if ms >= self.starts[index] {
+                        deliveries.push((index, key));
+                    }
                 } else {
                     println!("{us}\t{node}\t{kind}\tRequest {key}");
                 }
@@ -150,7 +170,15 @@ impl Network {
     }
 }
 
-pub fn run(name: &str, ids: &str, inputs: &str, until: u64, radio: &str, header: &str) {
+pub fn run(
+    name: &str,
+    ids: &str,
+    inputs: &str,
+    until: u64,
+    radio: &str,
+    header: &str,
+    offsets: &str,
+) {
     let ids: Vec<_> = ids.bytes().map(NodeId::letter).collect();
     // Echo needs an explicit participant set. Do not use the map's estimated
     // range to suppress any receiver before the PHY sees a transmission.
@@ -162,7 +190,10 @@ pub fn run(name: &str, ids: &str, inputs: &str, until: u64, radio: &str, header:
             super::instance(name, id, peers, input.parse().unwrap())
         })
         .collect();
+    let starts: Vec<u64> = offsets.split(',').map(|v| v.parse().unwrap()).collect();
+    assert_eq!(starts.len(), ids.len());
     let mut net = Network {
+        starts,
         ids,
         nodes,
         timers: BTreeMap::new(),

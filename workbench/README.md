@@ -69,11 +69,22 @@ configured peers, so unreachable participants may prevent completion.
 The radio records microsecond timestamps. The Rust API takes milliseconds.
 The adapter passes MAC receptions into Rust in radio order at the next
 1 ms boundary, before timers due then. It queues all resulting sends before
-advancing the radio again. Sends at the same boundary can overlap. The
-scheduling window is half-open, so a timer due exactly at the stop time
-does not start another transmission. This timing convention can synchronize
-relays. No artificial jitter is added. A radio reception can precede the
+advancing the radio again. Sends at the same boundary can overlap. Both editable engines process Rust timers through the stop time, inclusive.
+At the final boundary Rust can enqueue a send and the MAC records the
+request. The radio never advances beyond that boundary. A pending send
+therefore has no observed transmission or delivery yet. Millisecond
+dispatch can synchronize relays. A radio reception can precede the
 corresponding protocol report by up to one tick plus any application delay.
+
+The **Startup window** (YAML `startup_ms`, 0–999 ms) spreads application
+starts across evenly spaced slots. The separate `startup_seed` shuffles
+the assignments. A zero window synchronizes starts. New G-Counter and
+Stabilizing Ring Wi-Fi presets use 20 ms to avoid persistent collisions.
+Other protocols and older YAML default to zero. TAG, for example, opens
+its aggregation epoch at startup and needs its parents ready before leaves
+send. The MAC is active before application start and can ACK a packet
+the application misses. See startup.json for exact offsets. Changing the
+radio seed preserves them. Rebuild the adapter for ns3-v2.
 
 Try **Push-Sum** and select a unicast to see attempts, delivery and ACK
 grouped by request. In **G-counter** all nodes can broadcast simultaneously
@@ -165,3 +176,9 @@ C3 time uses radio time, runner microseconds or descriptor/IRQ nanoseconds
 converted to ms. An unclocked radio annotation inherits the prior timestamp.
 UART lines retain the guest timestamp in text. Inspect raw/events.jsonl for
 exact causality and retry keys. Host reports depend on the CLI text format.
+
+### Push-Sum and run integrity
+
+Rebuild the editable adapter with `python build_host.py /path/to/espnow-protocols-rust` after upgrading. Editable Push-Sum uses A → B → C → A. Each node accepts its predecessor and sends one split to its successor. The pinned crate handles splitting, receipts, timers and duplicate detection. With default reliable links and 10 ms delay the final estimates for inputs 2, 4, 6 are 4. Packet loss, integer rounding and the finite horizon can affect estimates. The separate fixed upstream demo retains its original peer schedule and can exclude C's contributions.
+
+New bundles include manifest.json with SHA-256 digests of every other entry. Import checks the inventory, event schema, CSV agreement, summary counts and versioned per-node chart values before adding a history entry. Older bundles without digests receive consistency checks only. Older results without a chart display total trace records per node. These checks detect accidental inconsistency. Authenticity still depends on the source of the archive. Charts use event kinds and protocol-specific report decoders in aesop.py. Keep the pinned report format or update the decoders and tests together.

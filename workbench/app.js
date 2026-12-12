@@ -79,6 +79,8 @@ function field(parent, title, target, key, type = "number", after = () => {}) {
       size: [4, 250],
       count: [2, 26],
       seed: [1, maxSeed],
+      startup_seed: [1, maxSeed],
+      startup_ms: [0, 999],
       reliable_m: [0, 30000],
       cutoff_m: [0, 30000],
     };
@@ -238,6 +240,8 @@ function render() {
   field("fields", "Duration · s", config, "seconds");
   field("fields", placed ? "Link seed" : "Radio seed", config, "seed");
   if (engine === "ns3") {
+    field("fields", "Startup window · ms (0 = synchronized)", config, "startup_ms");
+    field("fields", "Startup seed", config, "startup_seed");
     note(
       "fields",
       "All nodes share one Wi-Fi channel. The radio handles contention, interference and unicast retries. Switch to simplified links to compare the same layout.",
@@ -600,15 +604,19 @@ function resultMode(title) {
   $("search").value = "";
   page = 0;
 }
+let lastFilter;
 function events() {
   $("clear").hidden = !nodeFilter;
   $("clear").textContent = "Show all nodes · " + nodeFilter;
   const query = $("search").value.toLowerCase();
-  const filtered = rows.filter(
-    (r) =>
-      (!nodeFilter || r.node === nodeFilter) &&
-      [r.node, r.event, r.detail].join(" ").toLowerCase().includes(query),
-  );
+  if (lastFilter?.rows !== rows || lastFilter.node !== nodeFilter || lastFilter.query !== query) {
+    const candidates = nodeFilter ? rows.filter(r => r.node === nodeFilter) : rows;
+    const matches = query ? candidates.filter(r =>
+      [r.node, r.event, r.detail].join(" ").toLowerCase().includes(query)
+    ) : candidates;
+    lastFilter = { rows, node: nodeFilter, query, matches };
+  }
+  const filtered = lastFilter.matches;
   $("log").replaceChildren();
   $("prev").disabled = page === 0;
   $("next").disabled = (page + 1) * 60 >= filtered.length;
@@ -704,40 +712,13 @@ async function show(id, previous) {
     return;
   }
   startReplay(c, rows);
-  const views = {
-    hello: ["Greetings received", "got 'hi'"],
-    flooding: ["Version adoptions", "accepted version"],
-    "coap-confirmable": ["Exchange reports", "exchange 7"],
-    broadcast: ["Radio receptions", "rx"],
-    aodv: ["Route reports", "route to"],
-    consensus: ["Decisions", "decided="],
-    echo: ["Completions", "echo complete"],
-    "bcp-collection": ["Sink deliveries", "deliver "],
-    "ctp-collection": ["Sink deliveries", "deliver "],
-    "leader-election": ["Leader reports", "leader="],
-    "two-phase-commit": ["Decision reports", "outcome ="],
-    "paged-dissemination": ["Staged versions", "staged version"],
-    "orw-forwarding": ["Deliveries", "ORW delivered"],
-    "distributed-snapshot": ["Snapshot completions", "complete"],
-    trickle: ["Broadcasts", "broadcast ["],
-    "beacon-etx": ["Beacons", "broadcast ["],
-    "spray-and-wait": ["Unicast requests", "->"],
-    "ftsp-sync": ["Clock samples", "sample local"],
-    "g-counter": ["Counter reports", "counter value"],
-    "push-sum": ["Sum reports", "weight "],
-    "sixp-schedule": ["Slot reports", "slot "],
-    "tag-aggregation": ["Aggregate reports", "epoch "],
-    "stabilizing-ring": ["Broadcasts", "broadcast ["],
-  };
-  const [title, match] = views[c.protocol] || ["Protocol trace events", ""];
-  $("chartTitle").textContent = title + " by node";
-  const counts = {};
-  for (const node of Object.keys(c.positions || {})) counts[node] = 0;
-  for (const r of rows) {
-    counts[r.node] ??= 0;
-    if (match === "rx" ? r.event === "rx" : r.detail.includes(match))
-      counts[r.node]++;
+  // Older archives have no versioned chart. Count all events explicitly.
+  const counts = metrics.chart?.values ?? {};
+  if (!metrics.chart) {
+    for (const r of rows) counts[r.node] = (counts[r.node] || 0) + 1;
   }
+  $("chartTitle").textContent =
+    (metrics.chart?.title ?? "Legacy trace events") + " by node";
   for (const [node, value] of Object.entries(counts)) {
     const bar = button("chart", node, () => {
       nodeFilter = node;

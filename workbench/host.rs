@@ -34,6 +34,23 @@ impl Protocol for Observed {
     }
 }
 
+// The pinned demo always emits to its first peer. Keep both neighbors
+// eligible for receipts and forward each split to the ring successor.
+struct RingPushSum {
+    state: push_sum::Demo,
+    successor: NodeId,
+}
+
+impl Protocol for RingPushSum {
+    fn on_event(&mut self, event: Event<'_>, emit: &mut dyn FnMut(Action<'_>)) {
+        let successor = self.successor;
+        self.state.on_event(event, &mut |action| match action {
+            Action::Unicast { bytes, .. } => emit(Action::Unicast { to: successor, bytes }),
+            other => emit(other),
+        });
+    }
+}
+
 fn instance(name: &str, id: NodeId, peers: NodeSet, value: u32) -> Box<dyn Protocol> {
     match name {
         "hello" => Box::new(hello::Hello(id)),
@@ -53,13 +70,12 @@ fn instance(name: &str, id: NodeId, peers: NodeSet, value: u32) -> Box<dyn Proto
         "distributed-snapshot" => Box::new(distributed_snapshot::Demo::for_demo(id)),
         "stabilizing-ring" => Box::new(stabilizing_ring::Demo::for_demo(id)),
         "push-sum" => {
-            // Keep the demo's peer selection and weight (push-sum/src/lib.rs::for_demo).
-            let peer = if id == NodeId::A {
-                NodeId::letter(b'B')
-            } else {
-                NodeId::A
-            };
-            Box::new(push_sum::Demo::new(id, &[peer], value * 256, 256).unwrap())
+            let ring = [NodeId::A, NodeId::letter(b'B'), NodeId::letter(b'C')];
+            let successor = ring[(id.index() + 1) % ring.len()];
+            let predecessor = ring[(id.index() + 2) % ring.len()];
+            let state = push_sum::Demo::new(id, &[predecessor, successor], value * 256, 256)
+                .expect("validated Push-Sum inputs");
+            Box::new(RingPushSum { state, successor })
         }
         "ftsp-sync" => Box::new(ftsp_sync::Demo::for_demo(id)),
         "sixp-schedule" => Box::new(sixp_schedule::Demo::for_demo(id)),
@@ -76,15 +92,15 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let name = args.next().unwrap();
     if name == "--version" {
-        println!("aesop-host ns3-v1");
+        println!("aesop-host ns3-v2");
         return;
     }
     if name == "--ns3" {
         let args: Vec<_> = args.collect();
-        let [protocol, ids, inputs, until, radio, header] = args.as_slice() else {
-            panic!("expected protocol, ids, inputs, duration, radio and placement");
+        let [protocol, ids, inputs, until, radio, header, offsets] = args.as_slice() else {
+            panic!("expected protocol, ids, inputs, duration, radio, placement and offsets");
         };
-        return ns3::run(protocol, ids, inputs, until.parse().unwrap(), radio, header);
+        return ns3::run(protocol, ids, inputs, until.parse().unwrap(), radio, header, offsets);
     }
     let ids = args.next().unwrap();
     let seed = args.next().unwrap().parse().unwrap();

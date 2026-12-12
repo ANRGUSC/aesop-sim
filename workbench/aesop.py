@@ -2,6 +2,7 @@
 """Local AESOP experiment worker and CLI."""
 
 import argparse, csv, hashlib, json, os, re, shutil, subprocess, sys, time, uuid
+import tempfile
 import signal
 import math
 from itertools import combinations
@@ -72,7 +73,7 @@ def ns3_ready():
         probe = subprocess.run([PLACED, "--version"], capture_output=True, timeout=3)
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return probe.returncode == 0 and probe.stdout.strip() == b"aesop-host ns3-v1"
+    return probe.returncode == 0 and probe.stdout.strip() == b"aesop-host ns3-v2"
 
 
 def sample(engine, protocol):
@@ -88,7 +89,9 @@ def sample(engine, protocol):
             points = [[12, 15], [22, 15], [32, 15], [22, 25]]
         config.update(seconds=16, seed=41, positions=dict(zip(ids, points)))
         if engine == "ns3":
-            config["rf"] = DEFAULTS.copy()
+            # Only the periodic, synchronized broadcasters require staggering.
+            window = 20 if protocol in ("g-counter", "stabilizing-ring") else 0
+            config.update(rf=DEFAULTS.copy(), startup_ms=window, startup_seed=41)
         else:
             config.update(delay_ms=10, reliable_m=12, cutoff_m=18)
         if protocol in INPUTS:
@@ -122,6 +125,10 @@ def validate(c):
     ):
         raise ValueError("Unsupported engine or protocol")
     template = sample(e, p)
+    if e == "ns3":
+        # Preserve the synchronized start of pre-offset YAML and bundles.
+        c.setdefault("startup_ms", 0)
+        c.setdefault("startup_seed", 41)
     if "inputs" in template:
         values = c.setdefault("inputs", template["inputs"])
         names, _, low, high = INPUTS[p]
@@ -155,6 +162,8 @@ def validate(c):
     for k, lo, hi in [
         ("seconds", 1, 120),
         ("delay_ms", 1, 60000),
+        ("startup_ms", 0, 999),
+        ("startup_seed", 1, 4294944442),
         ("seed", 1, 4294944442),
         ("period_ms", 5, 60000),
         ("size", 4, 250),
@@ -216,6 +225,84 @@ def c3_events(path):
                        event=event["kind"], detail=line.rstrip("\n"))
 
 
+# Decode application reports once at the adapter boundary. Transport counts
+# always come from the event kind, never from arbitrary packet text.
+REPORTS = {
+    "hello": ("Greetings received", r"got 'hi' from [A-Z]"),
+    "flooding": ("Version adoptions", r"accepted version \d+ from [A-Z]"),
+    "coap-confirmable": ("Exchange reports", r"exchange \d+ (?:effect=\d+|complete, attempts=\d+)"),
+    "aodv": ("Route reports", r"route to .+"),
+    "consensus": ("Decisions", r"decided=.+"),
+    "echo": ("Completions", r"echo complete"),
+    "bcp-collection": ("Sink deliveries", r"deliver .+"),
+    "ctp-collection": ("Sink deliveries", r"deliver .+"),
+    "leader-election": ("Leader reports", r"leader=.+"),
+    "two-phase-commit": ("Decision reports", r"outcome = (?:ABORT|COMMIT)"),
+    "paged-dissemination": ("Staged versions", r"staged version .+"),
+    "orw-forwarding": ("Deliveries", r"ORW delivered .+"),
+    "distributed-snapshot": ("Snapshot completions", r"snapshot \d+ complete"),
+    "ftsp-sync": ("Clock samples", r"sample local .+"),
+    "g-counter": ("Counter reports", r"counter value=\d+"),
+    "push-sum": ("Sum reports", r"sum \d+, weight \d+"),
+    "sixp-schedule": ("Slot reports", r"6P-style (?:TX|RX) slot .+"),
+    "tag-aggregation": ("Aggregate reports", r"epoch .+"),
+}
+TRANSPORT = {
+    "broadcast": ("Radio receptions", "rx"),
+    "trickle": ("Broadcasts", "broadcast"),
+    "beacon-etx": ("Beacons", "broadcast"),
+    "stabilizing-ring": ("Broadcasts", "broadcast"),
+    "spray-and-wait": ("Unicast requests", "unicast"),
+}
+
+
+def chart(config, rows):
+    protocol = config["protocol"]
+    title, rule = (TRANSPORT | REPORTS)[protocol]
+    values = dict.fromkeys(config.get("positions", {}), 0)
+    for row in rows:
+        node = row["node"]
+        values.setdefault(node, 0)
+        if protocol in TRANSPORT:
+            matched = row["event"] == rule
+        elif row["event"] in ("report", "UART"):
+            message = row["detail"].strip()
+            if row["event"] == "UART":
+                message = message.split(f"[{node}] ", 1)[-1]
+            elif message.startswith("Report {"):
+                message = message.partition('message: "')[2].partition('"')[0]
+            matched = re.fullmatch(rule, message)
+        else:
+            continue
+        if matched:
+            values[node] += 1
+    return {"version": 1, "title": title, "values": values}
+
+
+def event_counts(engine, rows):
+    counts = Counter(r["event"] for r in rows)
+    if engine == "c3":
+        for name, pattern in {
+            "Adoptions": "accepted version",
+            "Greetings": "got 'hi'",
+            "Effects": "effect=",
+            "Completed": "exchange 7 complete",
+        }.items():
+            n = sum(r["event"] == "UART" and pattern in r["detail"] for r in rows)
+            if n:
+                counts[name] = n
+    return counts
+
+
+def startup_offsets(c):
+    """Shuffle evenly spaced slots so the radio seed cannot change boot order."""
+    import random
+    ids = list(c["positions"])
+    slots = [i * c["startup_ms"] // (len(ids) - 1) for i in range(len(ids))]
+    random.Random(c["startup_seed"]).shuffle(slots)
+    return dict(zip(ids, slots))
+
+
 def execute(c, out):
     scene = validate(c)
     out.mkdir(parents=True, exist_ok=False)
@@ -234,8 +321,11 @@ def execute(c, out):
             raise ValueError("Build radio-poc/radio and rebuild the adapter with build_host.py")
         header = out / "placement.txt"
         header.write_text(placement_header(scene, list(c["positions"]), c["seconds"] * 1000000))
+        offsets = startup_offsets(c)
+        (out / "startup.json").write_text(json.dumps(offsets))
         launch([PLACED, "--ns3", p, "".join(c["positions"]), values,
-                str(c["seconds"] * 1000), RADIO / "radio", header], out)
+                str(c["seconds"] * 1000), RADIO / "radio", header,
+                ",".join(map(str, offsets.values()))], out)
         with (out / "stdout.log").open() as trace:
             for line in trace:
                 us, node, kind, detail = line.rstrip("\n").split("\t", 3)
@@ -340,27 +430,15 @@ def execute(c, out):
                     emit(None, node, "UART", line)
     if not rows and e in ("host", "radio"):
         raise ValueError("No recognizable events, inspect raw output")
-    counts = Counter(r["event"] for r in rows)
-    if e == "c3":
-        for name, pattern in {
-            "Adoptions": "accepted version",
-            "Greetings": "got 'hi'",
-            "Effects": "effect=",
-            "Completed": "exchange 7 complete",
-        }.items():
-            n = sum(r["event"] == "UART" and pattern in r["detail"] for r in rows)
-            if n:
-                counts[name] = n
-    with (out / "events.csv").open("w") as file:
-        writer = csv.DictWriter(file, fieldnames=["ms", "node", "event", "detail"])
-        writer.writeheader()
-        writer.writerows(rows)
+    counts = event_counts(e, rows)
+    (out / "events.csv").write_bytes(render_csv(rows))
     with (out / "events.jsonl").open("w") as file:
         for row in rows:
             file.write(json.dumps(row) + "\n")
     binary = {"host": HOST, "placed": PLACED}.get(e, RADIO / "radio")
     summary = dict(
         counts=counts,
+        chart=chart(c, rows),
         wall_s=round(time.monotonic() - start, 3),
         binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
     )
@@ -368,12 +446,16 @@ def execute(c, out):
         summary["rust_sha256"] = hashlib.sha256(PLACED.read_bytes()).hexdigest()
     (out / "metrics.json").write_text(json.dumps(summary, indent=2))
     archive = Path(str(out) + ".bundle.zip")
-    with archive.open("xb") as dest:
-
-        with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
-            for file in out.rglob("*"):
-                if file.is_file():
-                    bundle.write(file, file.relative_to(out))
+    files = {f.relative_to(out).as_posix(): f for f in out.rglob("*") if f.is_file()}
+    manifest = {"version": 1, "sha256": {}}
+    with tempfile.NamedTemporaryFile(dir=out.parent) as temp:
+        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+            for name, file in files.items():
+                with file.open("rb") as stream:
+                    manifest["sha256"][name] = hashlib.file_digest(stream, "sha256").hexdigest()
+                bundle.write(file, name)
+            bundle.writestr("manifest.json", json.dumps(manifest, sort_keys=True))
+        os.link(temp.name, archive)
     return summary
 
 
@@ -458,7 +540,12 @@ class Handler(BaseHTTPRequestHandler):
         )
         if not target.is_file():
             return self.send_error(404)
-        self.send(target.read_bytes(), "application/octet-stream")
+        with target.open("rb") as stream:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
+            self.end_headers()
+            shutil.copyfileobj(stream, self.wfile)
 
     def do_POST(self):
         if (
@@ -491,20 +578,75 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"error": str(exc)}, code=400)
 
 
+def check_bundle(z):
+    names = z.namelist()
+    if len(set(names)) != len(names):
+        raise ValueError("Duplicate bundle entry")
+    if sum(entry.file_size for entry in z.infolist()) > 200_000_000:
+        raise ValueError("Bundle exceeds local replay size limit")
+    if "manifest.json" in names:
+        manifest = json.loads(z.read("manifest.json"))
+        hashes = manifest["sha256"]
+        if manifest["version"] != 1 or set(hashes) != set(names) - {"manifest.json"}:
+            raise ValueError("Unexpected bundle version or inventory")
+        for name, expected in hashes.items():
+            with z.open(name) as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                    raise ValueError(f"Checksum mismatch for {name}")
+    scenario = yaml.safe_load(z.read("scenario.yaml"))
+    validate(scenario)
+    summary = json.loads(z.read("metrics.json"))
+    rows = [json.loads(line) for line in z.read("events.jsonl").splitlines()]
+    if not rows and scenario["engine"] in ("radio", "host"):
+        raise ValueError("Missing engine events")
+    for row in rows:
+        ms = row["ms"]
+        if (set(row) != {"ms", "node", "event", "detail"}
+                or not all(isinstance(row[k], str) for k in ("node", "event", "detail"))
+                or not re.fullmatch("[A-Z]", row["node"])
+                or ("positions" in scenario and row["node"] not in scenario["positions"])
+                or (ms is None and row["event"] != "UART")
+                or (ms is not None and (type(ms) not in (int, float) or not math.isfinite(ms) or ms < 0))):
+            raise ValueError("Invalid event record")
+    if dict(event_counts(scenario["engine"], rows)) != summary["counts"]:
+        raise ValueError("Event counts disagree with metrics")
+    if "chart" in summary and chart(scenario, rows) != summary["chart"]:
+        raise ValueError("Chart disagrees with events")
+    if render_csv(rows) != z.read("events.csv"):
+        raise ValueError("CSV and JSONL events disagree")
+
+
+def render_csv(rows):
+    import io
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=["ms", "node", "event", "detail"])
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue().encode()
+
+
 def import_bundle(source):
-    """Index trusted local run data for the UI without extracting archive paths."""
+    """Check the exact copy that will be published before indexing the run."""
+    RUNS.mkdir(parents=True, exist_ok=True)
     path = RUNS / uuid.uuid4().hex
-    names = ["scenario.yaml", "metrics.json", "events.jsonl", "events.csv"]
-    with zipfile.ZipFile(source) as z:
-        if sum(z.getinfo(name).file_size for name in names) > 200_000_000:
-            raise ValueError("Bundle exceeds local replay size limit")
-        validate(yaml.safe_load(z.read("scenario.yaml")))
-        json.loads(z.read("metrics.json"))
-        path.mkdir(parents=True)
-        for name in names:
-            (path / name).write_bytes(z.read(name))
-    shutil.copyfile(source, path.with_suffix(".bundle.zip"))
-    path.with_suffix(".json").write_text(json.dumps({"status": "done"}))
+    archive = path.with_suffix(".bundle.zip")
+    with tempfile.TemporaryDirectory(dir=RUNS) as folder:
+        staged = Path(folder) / "run.zip"
+        shutil.copyfile(source, staged)
+        with zipfile.ZipFile(staged) as z:
+            check_bundle(z)
+            for name in ("scenario.yaml", "metrics.json", "events.jsonl", "events.csv"):
+                (Path(folder) / name).write_bytes(z.read(name))
+        staged.rename(archive)
+        try:
+            Path(folder).rename(path)
+            status = path / "status.tmp"
+            status.write_text(json.dumps({"status": "done"}))
+            status.rename(path.with_suffix(".json"))
+        except Exception:
+            archive.unlink(missing_ok=True)
+            shutil.rmtree(path, ignore_errors=True)
+            raise
     return path.name
 
 
