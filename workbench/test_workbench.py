@@ -301,6 +301,27 @@ class Workbench(unittest.TestCase):
                     z.read("events.jsonl"), (second / "events.jsonl").read_bytes()
                 )
 
+    def test_large_radio(self):
+        self.assertEqual(a.NODE_IDS[25:28], ["Z", "AA", "AB"])
+        self.assertEqual(a.NODE_IDS[255], "IV")
+        c = a.sample("radio", "broadcast")
+        c.update(positions={k: [0, 0] for k in sorted(a.NODE_IDS)},
+                 senders=["IV"], seconds=1, period_ms=1000)
+        with tempfile.TemporaryDirectory() as folder:
+            out = a.Path(folder) / "large"
+            metrics = a.execute(c, out)
+            self.assertEqual(list(c["positions"]), a.NODE_IDS)
+            self.assertEqual(metrics["counts"]["rx"], 255)
+            with zipfile.ZipFile(str(out) + ".bundle.zip") as z:
+                a.check_bundle(z)
+                rows = [json.loads(line) for line in z.read("events.jsonl").splitlines()]
+                self.assertEqual(rows[0]["node"], "IV")
+                self.assertEqual({r["node"] for r in rows if r["event"] == "rx"},
+                                 set(a.NODE_IDS[:-1]))
+        c["positions"]["IW"] = [0, 0]
+        with self.assertRaises(ValueError):
+            a.validate(c)
+
     def test_bad_settings(self):
         for extra in [
             dict(seed=0),

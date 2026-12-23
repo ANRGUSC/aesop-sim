@@ -210,7 +210,7 @@ function refreshLinks() {
       if (good) strong++;
       else faint++;
       const focus = id === selected || other === selected;
-      if ($("links").checked)
+      if ($("links").checked && (entries.length <= 64 || focus))
         segment(
           a,
           b,
@@ -679,15 +679,20 @@ function drawMessages() {
     }
   }
   ctx.textAlign = "center";
+  const dense = Object.keys(positions).length > 64;
   for (const [id, position] of Object.entries(positions)) {
     const [x, y] = project(position),
       r = active.get(id);
     const color = r ? colors[r.kind] : "#425965";
-    circle(x, y, 16, color);
+    circle(x, y, dense ? 10 : 16, color);
     if (r === current && r) circle(x, y, 20, color, true);
     ctx.fillStyle = "white";
-    ctx.font = "bold 14px system-ui";
-    ctx.fillText(id, x, y + 5);
+    ctx.font = dense ? "bold 10px system-ui" : "bold 14px system-ui";
+    ctx.fillText(id, x, y + (dense ? 3 : 5));
+    if (dense && r && r !== current) {
+      playback.hits.push({ x, y, r });
+      continue;
+    }
     if (r) {
       const tag = r.group
         ? r.group.id.replace("Request ", "#")

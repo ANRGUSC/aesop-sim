@@ -88,7 +88,7 @@ class LoseAck : public ErrorModel {
 int main(int argc,char** argv){
     bool live=argc>1 && std::string(argv[1])=="--live";
     unsigned seed,n; uint64_t stop;
-    if(!(std::cin>>seed>>n>>stop) || n<2 || n>26) return 2;
+    if(!(std::cin>>seed>>n>>stop) || n<2 || n>256) return 2;
     RngSeedManager::SetSeed(seed);
     NodeContainer nodes; nodes.Create(n);
     MobilityHelper mobility; mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel"); mobility.Install(nodes);
@@ -118,7 +118,9 @@ int main(int argc,char** argv){
                 // ITU-R P.1238-12, Annex 1, Sec. 3.1, Eq. (1), with a 1 m AESOP clamp.
                 // reference already includes the fitted frequency term (placement.py).
                 double d = std::max(1.0, a->GetDistanceFrom(b));
-                model->Add(a, b, 20000 + 2 * (26 * i + j),
+                // Preserve legacy streams through Z. Give larger rows a disjoint range.
+                const unsigned pairIndex = (i < 26 ? 26 : 256) * i + j;
+                model->Add(a, b, 20000 + 2 * pairIndex,
                            reference + 10 * exponent * std::log10(d), shadow);
             }
         }

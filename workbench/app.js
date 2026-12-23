@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const $ = (id) => document.getElementById(id);
+const maxNodes = 256;
 const maxSeed = 4294944442;
 let resultScenario;
 let nodeFilter = "",
@@ -77,7 +78,7 @@ function field(parent, title, target, key, type = "number", after = () => {}) {
       period_ms: [5, 60000],
       delay_ms: [1, 60000],
       size: [4, 250],
-      count: [2, 26],
+      count: [2, maxNodes],
       seed: [1, maxSeed],
       startup_seed: [1, maxSeed],
       startup_ms: [0, 999],
@@ -266,7 +267,7 @@ function render() {
           .toUpperCase()
           .split(",")
           .map((s) => s.trim())),
-    );
+    ).id = "senders";
   } else {
     note(
       "fields",
@@ -291,7 +292,7 @@ function render() {
   const layout = { count: Object.keys(config.positions).length, seed: 41 };
   field(
     "generator",
-    radio ? "Nodes · 2–26" : "Required nodes",
+    radio ? `Nodes · 2–${maxNodes}` : "Required nodes",
     layout,
     "count",
   ).disabled = !radio;
@@ -366,21 +367,26 @@ function render() {
     field("inspector", title, config.rf, key, "number", refreshLinks);
   draw();
 }
+function nodeLabel(i) {
+  const prefix = i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "";
+  return prefix + String.fromCharCode(65 + (i % 26));
+}
 function arrange({ count, seed }, random) {
   if (
     !Number.isInteger(count) ||
     count < 2 ||
-    count > 26 ||
+    count > maxNodes ||
     !Number.isInteger(seed)
   )
     return void ($("notice").textContent =
-      "Use 2–26 nodes and an integer placement seed");
+      `Use 2–${maxNodes} nodes and an integer placement seed`);
   function sample() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
   const cols = Math.min(count, Math.ceil(Math.sqrt(count * 1.5))),
     height = Math.ceil(count / cols);
+  const spacing = Math.min(4, Math.sqrt(42 * 22 / count) * 0.7);
   const positions = {};
   for (let i = 0; i < count; i++) {
     let x, y;
@@ -390,17 +396,22 @@ function arrange({ count, seed }, random) {
         ? 4 + 22 * sample()
         : (30 * (Math.floor(i / cols) + 0.5)) / height;
       if (
-        Object.values(positions).every(([a, b]) => Math.hypot(a - x, b - y) > 4)
+        !random || Object.values(positions).every(([a, b]) => Math.hypot(a - x, b - y) > spacing)
       )
         break;
     }
     const node =
       config.engine === "radio"
-        ? String.fromCharCode(65 + i)
+        ? nodeLabel(i)
         : Object.keys(config.positions)[i];
     positions[node] = [+x.toFixed(2), +y.toFixed(2)];
   }
   config.positions = positions;
+  if (config.engine === "radio") {
+    config.senders = config.senders.filter((id) => Object.hasOwn(positions, id));
+    if (!config.senders.length) config.senders = ["A"];
+    $("senders").value = config.senders.join(",");
+  }
   view = defaultView(positions);
   selected = Object.keys(positions)[0];
   draw();
@@ -425,6 +436,7 @@ function draw(keepFields = false) {
   refreshLinks();
   if (!keepFields) $("coords").replaceChildren();
   const nodes = Object.keys(config.positions);
+  $("add").disabled = nodes.length >= maxNodes;
   $("generator").querySelector("input").value = nodes.length;
   for (const id of nodes) {
     const b = button("map", "", () => {
@@ -432,7 +444,7 @@ function draw(keepFields = false) {
       draw();
     });
     b.className = "board" + (id === selected ? " selected" : "");
-    b.classList.toggle("compact", view.width > 100);
+    b.classList.toggle("compact", view.width > 100 || nodes.length > 64);
     b.ariaLabel = "Node " + id;
     b.hidden = outside(config.positions[id]);
     el("span", id, b);
@@ -483,23 +495,26 @@ function draw(keepFields = false) {
 function add(xy) {
   if (config.engine !== "radio") return;
   const count = Object.keys(config.positions).length;
-  if (count === 26) return;
-  selected = String.fromCharCode(65 + count);
+  if (count >= maxNodes) return;
+  selected = nodeLabel(count);
   config.positions[selected] = xy;
   draw();
 }
 $("add").onclick = () => {
-  for (let i = 0; i < 35; i++) {
-    const j = (17 + i * 11) % 35;
-    const x = +(view.x + (view.width * ((j % 7) + 0.5)) / 7).toFixed(2);
+  // Search a finer grid once the original 35 candidate sites get crowded.
+  const dense = Object.keys(config.positions).length >= 26;
+  const cols = dense ? 32 : 7, rows = dense ? 20 : 5;
+  for (let i = 0; i < cols * rows; i++) {
+    const j = (17 + i * 11) % (cols * rows);
+    const x = +(view.x + (view.width * ((j % cols) + 0.5)) / cols).toFixed(2);
     const y = +(
       view.y +
-      (view.width * 0.6 * (Math.floor(j / 7) + 0.5)) / 5
+      (view.width * 0.6 * (Math.floor(j / cols) + 0.5)) / rows
     ).toFixed(2);
     if (
       Math.max(Math.abs(x), Math.abs(y)) <= 10000 &&
       Object.values(config.positions).every(
-        ([a, b]) => Math.hypot(x - a, y - b) > view.width * 0.065,
+        ([a, b]) => Math.hypot(x - a, y - b) > view.width * (dense ? 0.014 : 0.065),
       )
     )
       return add([x, y]);
