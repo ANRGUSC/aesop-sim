@@ -4,6 +4,27 @@ This standalone host prototype drives ns-3.44 Wi-Fi without IP, association or a
 
 For firmware runs, see the [C3 reference experiment](c3/reference/README.md) and the [wall-clock comparison](c3/README.md).
 
+The radio accepts **2–256 nodes**. Standalone YAML scenarios use the order
+of the `nodes` list for CSV indices 0 through 255. The
+[workbench](../workbench/README.md#run-a-256-node-broadcast) generates the
+labels A through Z, then AA through IV. For example, IV has index 255.
+
+## Upgrade an existing installation
+
+If your executable still enforces the 26-node limit, stop the workbench
+with Ctrl+C. From the repository root on updated `main`, run the following
+commands with the SDK location from your original build.
+
+```sh
+(cd radio-poc && NS3_ROOT=/tmp/radio-sdk/ns3 sh build.sh)
+cd workbench
+python3 aesop.py gui
+```
+
+Reload [the workbench](http://127.0.0.1:8787/) to pick up the new browser
+controls. Only `radio-poc/radio` needs rebuilding for broadcast experiments.
+If the unpacked SDK is missing, follow the full build below.
+
 ## Reproduce
 
 Run these commands from `radio-poc/` on x86-64 Linux with Python 3.12 and a C++20 compiler. The build links the C++ libraries in the upstream ns-3 wheel.
@@ -12,7 +33,7 @@ python3 -m pip install 'PyYAML>=6,<7'
 python3 -m pip download --no-deps ns3==3.44.post0 -d /tmp/radio-wheels
 python3 -m zipfile -e "$(find /tmp/radio-wheels -name 'ns3-3.44.post0-*.whl' | head -1)" /tmp/radio-sdk
 NS3_ROOT=/tmp/radio-sdk/ns3 sh build.sh
-python3 -m unittest -v test_radio
+python3 -m unittest -v test_radio test_placement
 python3 run.py visible.yaml > visible.csv
 python3 run.py hidden.yaml > hidden.csv
 ```

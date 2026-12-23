@@ -2,6 +2,18 @@
 
 AESOP simulates ESP-NOW action frames with an ns-3 Wi-Fi radio model. This initial research prototype supports packet-level scenarios and a reference experiment that runs two ESP32-C3 firmware guests in PICSimLab's QEMU fork.
 
+## Try a 256-node broadcast
+
+The packet radio and browser workbench support **2–256 simulated nodes**.
+[Build the ns-3.44 radio](radio-poc/README.md#reproduce) on Linux, then
+[run the grid example](workbench/README.md#run-a-256-node-broadcast).
+If you already have the SDK, [rebuild the radio and restart the workbench](radio-poc/README.md#upgrade-an-existing-installation).
+
+In the example, one sender transmitted 100 broadcasts. Each of the other
+255 nodes received all 100, for **25,500 simulated MAC receptions**.
+This result applies to the specified grid, radio profile and seed.
+Rust protocols and ESP32-C3 firmware demos retain their own node counts.
+
 ## Run the simulator
 
 | Experiment | What it covers |
