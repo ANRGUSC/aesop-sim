@@ -19,6 +19,13 @@ sys.path.insert(0, str(RADIO))
 from placement import DEFAULTS, placement_header
 from run import run as radio_run
 
+# Spreadsheet-style labels keep the original A–Z node indices stable.
+MAX_NODES = 256
+NODE_IDS = [
+    (chr(64 + i // 26) if i >= 26 else "") + chr(65 + i % 26)
+    for i in range(MAX_NODES)
+]
+
 CATALOG = "hello flooding coap-confirmable aodv bcp-collection beacon-etx consensus ctp-collection distributed-snapshot echo ftsp-sync g-counter leader-election orw-forwarding paged-dissemination push-sum sixp-schedule spray-and-wait stabilizing-ring tag-aggregation trickle two-phase-commit".split()
 PILOTS = {"hello": 2, "flooding": 3, "coap-confirmable": 2}
 HOST = Path(os.getenv("AESOP_HOST", "espnow-sim")).resolve()
@@ -104,7 +111,7 @@ def sample(engine, protocol):
         seed=41,
         rf=DEFAULTS.copy(),
         positions={
-            chr(65 + i): [5 + 10 * (i % 3), 8 + 10 * (i // 3)] for i in range(n)
+            NODE_IDS[i]: [5 + 10 * (i % 3), 8 + 10 * (i // 3)] for i in range(n)
         },
     )
     if engine == "radio":
@@ -147,11 +154,14 @@ def validate(c):
         c["positions"] = pos = {k: pos[k] for k in expected}
     elif (
         not isinstance(pos, dict)
-        or not 2 <= len(pos) <= 26
-        or list(pos) != list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"[: len(pos)])
+        or not 2 <= len(pos) <= MAX_NODES
+        or set(pos) != set(NODE_IDS[:len(pos)])
         or len(pos) != PILOTS.get(p, len(pos))
     ):
         raise ValueError("Use consecutive node IDs from A and a supported count")
+    else:
+        # YAML mappings may be sorted lexically, putting AA before B.
+        c["positions"] = pos = {k: pos[k] for k in NODE_IDS[:len(pos)]}
     for xy in pos.values():
         if (
             not isinstance(xy, list)
@@ -388,7 +398,7 @@ def execute(c, out):
         for r in csv.DictReader(raw.splitlines()):
             emit(
                 int(r["time_us"]) / 1000,
-                chr(65 + int(r["node"])),
+                NODE_IDS[int(r["node"])],
                 r["event"],
                 "Request " + r["request_id"],
             )
@@ -603,7 +613,7 @@ def check_bundle(z):
         ms = row["ms"]
         if (set(row) != {"ms", "node", "event", "detail"}
                 or not all(isinstance(row[k], str) for k in ("node", "event", "detail"))
-                or not re.fullmatch("[A-Z]", row["node"])
+                or ("positions" not in scenario and not re.fullmatch("[A-Z]", row["node"]))
                 or ("positions" in scenario and row["node"] not in scenario["positions"])
                 or (ms is None and row["event"] != "UART")
                 or (ms is not None and (type(ms) not in (int, float) or not math.isfinite(ms) or ms < 0))):

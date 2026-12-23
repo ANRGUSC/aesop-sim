@@ -180,6 +180,10 @@ strong {
   height: 100%;
   background: #12816e;
 }
+#chart {
+  max-height: 60vh;
+  overflow-y: auto;
+}
 #chart button {
   display: flex;
   gap: 14px;
