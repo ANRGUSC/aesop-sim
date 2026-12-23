@@ -8,7 +8,34 @@ an empty JSONL file and a CSV with column headings.
 
 Run on Linux with Python 3.12 and PyYAML. All commands below start in this directory. The browser uses local files and a loopback service. Install the engines you intend to use.
 
-* **Radio traffic** opens initially. Rebuild [radio-poc/radio](../radio-poc/README.md) against ns-3.44. Drag boards, drag the add button onto the map or choose a node and edit x/y in metres. Coordinates range from −10,000 to 10,000 m. Dashed axes cross at (0, 0). X increases to the right and Y increases downward. Choose 2–256 nodes and apply Grid or Random. IDs run from A through Z, then AA through IV. Above 64 nodes the map draws only links touching the selected node, while the totals still count all links. Both replace the layout. Explicit coordinates are saved. Senders transmit synchronously, starting at 10 ms. Reception counts include all listeners. See the [office model and fit limits](../radio-poc/RF-PROFILE.md).
+## Run a 256-node broadcast
+
+[Build the radio](../radio-poc/README.md#reproduce) or
+[upgrade an existing installation](../radio-poc/README.md#upgrade-an-existing-installation).
+Start `python3 aesop.py gui` from `workbench/` if the service is stopped.
+
+1. Open [the workbench](http://127.0.0.1:8787/) and select **Radio broadcast**.
+2. Enter **256** under **Nodes** and click **Grid**. This creates 20 columns and 13 rows with a partially filled final row.
+3. Set **Senders** to **IV** (node 256). Use radio seed **41**, duration **5 s**, period **50 ms**, payload **120 bytes** and the default [office radio profile](../radio-poc/RF-PROFILE.md).
+4. Click **Run experiment**. Check the reception chart and select a node to inspect its events.
+
+The ns-3.44 run produced 100 requests, 100 transmission attempts and 100 completed broadcasts. Each of the 255 listeners recorded 100 receptions, giving 25,500 total. The chart counts MAC receptions. It does not measure application delivery or predict physical board performance.
+
+**Scaling traffic.** All senders start together at 10 ms. The workbench limits
+`senders × nodes × duration in seconds × 1000 / period in ms` to 150,000.
+At the settings above, five senders fit within the limit. For more senders,
+increase the period or shorten the run.
+
+**Editing the layout.** Grid and Random each replace the current layout.
+Drag boards or edit coordinates between −10,000 and 10,000 m. X increases to
+the right and Y downward from the dashed axes. IDs run from A through Z, then
+AA through IV. Above 64 nodes the map draws links for the selected node only.
+The totals still include all links. Save YAML to preserve explicit coordinates.
+
+## Other engines and CLI commands
+
+The 256-node setting applies to radio broadcasts. The following demos use fixed protocol roles.
+
 * **Rust + ns-3 Wi-Fi** runs all 22 demos over one shared radio channel. This is the default for Rust protocols when both components are installed.
 * **Rust · simplified links** runs the same 22 demos with independent distance-based deliveries. Existing `placed` scenarios keep their original model.
 * **Rust · fixed demo** requires a local espnow-protocols-rust checkout. Run `cargo build --locked -p espnow-sim` in that repo and set AESOP_HOST to the absolute path of target/debug/espnow-sim. Tested with revision 32c61caae0e26ff68bd759b799bef35152098d2f. This legacy mode preserves the compiled topology and schedule. Use Execution to switch engines.
